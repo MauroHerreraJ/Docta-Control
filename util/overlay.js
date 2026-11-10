@@ -20,6 +20,12 @@ export async function puedePantallaCompleta() {
   return Boolean(await nativo.puedePantallaCompleta().catch(() => false));
 }
 
+/** Deja la app en segundo plano sin cerrar la sesión ni el escritorio. */
+export function minimizarApp() {
+  if (Platform.OS !== "android" || !nativo?.minimizar) return;
+  nativo.minimizar();
+}
+
 export function pedirPantallaCompleta() {
   if (Platform.OS !== "android" || !nativo?.pedirPantallaCompleta) return;
   nativo.pedirPantallaCompleta();

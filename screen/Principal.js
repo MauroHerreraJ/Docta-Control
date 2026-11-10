@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppState, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useMarco } from "../util/medida";
 import { flushRondaQueue } from "../util/rondaQueue";
@@ -261,7 +261,7 @@ function textoTurno(turno) {
   };
 }
 
-export function MenuInferior({ activo, onHome, onConfiguracion }) {
+export function MenuInferior({ activo, onHome, onConfiguracion, onMinimizar }) {
   const home = activo === "home";
   const { abajo } = useMarco();
   const activoColor = "#0B1220";
@@ -282,6 +282,17 @@ export function MenuInferior({ activo, onHome, onConfiguracion }) {
         </Text>
         {!home ? <View style={styles.tabLinea} /> : <View style={styles.tabLineaVacia} />}
       </Pressable>
+      {onMinimizar ? (
+        <Pressable style={styles.tab} onPress={onMinimizar} hitSlop={6}>
+          <View style={styles.minIcono}>
+            <MaterialCommunityIcons name="window-minimize" size={26} color={inactivoColor} style={styles.minGlyph} />
+          </View>
+          <Text style={styles.tabTexto} numberOfLines={1}>
+            Minimizar
+          </Text>
+          <View style={styles.tabLineaVacia} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -646,7 +657,7 @@ const styles = StyleSheet.create({
   },
   documento: {
     marginTop: 2,
-    color: "#6B7788",
+    color: "#000000",
     fontSize: 12,
     fontWeight: "500",
   },
@@ -976,6 +987,15 @@ const styles = StyleSheet.create({
   tabLineaVacia: {
     width: 28,
     height: 3,
+  },
+  minIcono: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+  minGlyph: {
+    marginBottom: 7,
   },
   menuAjuste: {
     width: 24,

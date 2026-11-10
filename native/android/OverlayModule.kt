@@ -118,6 +118,25 @@ class OverlayModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     }
   }
 
+  /** Manda la app al fondo. La actividad sigue viva: el ícono o el aviso la traen de vuelta. */
+  @ReactMethod
+  fun minimizar() {
+    val activity = reactApplicationContext.currentActivity ?: return
+    activity.runOnUiThread {
+      try {
+        if (!activity.moveTaskToBack(true)) {
+          activity.startActivity(
+            Intent(Intent.ACTION_MAIN)
+              .addCategory(Intent.CATEGORY_HOME)
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+          )
+        }
+      } catch (_: Exception) {
+        /* ignore */
+      }
+    }
+  }
+
   @ReactMethod
   fun pedirPantallaCompleta() {
     if (Build.VERSION.SDK_INT < 34) return

@@ -316,6 +316,9 @@ function datosDeUrl(url) {
     const [clave, valor] = parte.split("=");
     params[decodeURIComponent(clave)] = decodeURIComponent(valor || "");
   }
+  // El intent queda en la activity. Sin un push recién llegado, maximizar no abre el cartel.
+  const marca = Number(params.t);
+  if (!Number.isFinite(marca) || Date.now() - marca > 45 * 1000) return null;
   return {
     tipo: params.tipo || "hombre_vivo",
     clientId: params.id || "",
@@ -339,19 +342,25 @@ DeviceEventEmitter.addListener("avisoEnPantalla", (evento) => {
   abrirCartel(datos, Date.now());
 });
 
+/** Solo el toque que abrió la app en frío. No se repite al maximizar. */
+let respuestaYaAbierta = "";
+
+function claveRespuesta(respuesta) {
+  const notification = respuesta?.notification;
+  const datos = datosDe(notification);
+  const id = String(notification?.request?.identifier || datos.pushId || datos.clientId || "");
+  return `${datos.tipo}:${id}:${fechaDe(notification)}`;
+}
+
 export async function revisarAvisoAlVolver() {
   const ultima = await Notifications.getLastNotificationResponseAsync().catch(() => null);
-  if (ultima?.notification) {
-    const datos = datosDe(ultima.notification);
-    if (tipoVisible(datos.tipo) && !yaResuelto(datos)) abrirAviso(ultima.notification);
-  }
-  const presentadas = await Notifications.getPresentedNotificationsAsync().catch(() => []);
-  for (const n of presentadas || []) {
-    const datos = datosDe(n);
-    if (!tipoVisible(datos.tipo) || yaResuelto(datos)) continue;
-    abrirCartel(datos, Date.now());
-    break;
-  }
+  if (!ultima?.notification) return;
+  const clave = claveRespuesta(ultima);
+  if (!clave || clave === respuestaYaAbierta) return;
+  respuestaYaAbierta = clave;
+  const datos = datosDe(ultima.notification);
+  if (tipoVisible(datos.tipo) && !yaResuelto(datos)) abrirAviso(ultima.notification);
+  await Notifications.clearLastNotificationResponseAsync?.().catch(() => {});
 }
 
 function tipoDe(data) {

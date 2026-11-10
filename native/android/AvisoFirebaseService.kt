@@ -73,9 +73,10 @@ class AvisoFirebaseService : ExpoFirebaseMessagingService() {
     val tipo = Uri.encode(data["tipo"] ?: "")
     val id = Uri.encode(data["id"] ?: "")
     val programa = Uri.encode(data["programaId"] ?: "")
+    val ahora = System.currentTimeMillis()
     val intent = Intent(this, MainActivity::class.java).apply {
       action = Intent.ACTION_VIEW
-      this.data = Uri.parse("docta5://aca-estoy?tipo=$tipo&id=$id&programaId=$programa")
+      this.data = Uri.parse("docta5://aca-estoy?tipo=$tipo&id=$id&programaId=$programa&t=$ahora")
       putExtra(MainActivity.EXTRA_TIPO, data["tipo"])
       putExtra(MainActivity.EXTRA_ID, data["id"])
       putExtra(MainActivity.EXTRA_PROGRAMA, data["programaId"])

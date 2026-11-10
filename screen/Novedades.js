@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  InteractionManager,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -269,14 +268,17 @@ export default function Novedades({ token, onVolver }) {
   useEffect(() => {
     if (!suspenderGrabador || !dictadoPendienteRef.current) return undefined;
     let cancelado = false;
-    const tarea = InteractionManager.runAfterInteractions(() => {
+    const correr = () => {
       if (cancelado || !dictadoPendienteRef.current) return;
       dictadoPendienteRef.current = false;
       arrancarDictadoNativo();
-    });
+    };
+    const ocioso = typeof requestIdleCallback === "function";
+    const tarea = ocioso ? requestIdleCallback(correr) : setTimeout(correr, 0);
     return () => {
       cancelado = true;
-      tarea?.cancel?.();
+      if (ocioso) cancelIdleCallback(tarea);
+      else clearTimeout(tarea);
     };
   }, [suspenderGrabador, arrancarDictadoNativo]);
 

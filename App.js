@@ -13,7 +13,8 @@ import Principal, { MenuInferior } from "./screen/Principal";
 import RondaRecorrido from "./screen/RondaRecorrido";
 import Rondas from "./screen/Rondas";
 import { iniciarConexion, pararConexion, suscribirDiagnostico } from "./util/fondo";
-import { activarPush, cerrarAviso, olvidarPush, revisarAvisoAlVolver } from "./util/push";
+import { minimizarApp } from "./util/overlay";
+import { activarPush, cerrarAviso, olvidarPush } from "./util/push";
 import {
   borrarTodoDelTelefono,
   restaurarSesion,
@@ -113,7 +114,6 @@ export default function App() {
     const estado = AppState.addEventListener("change", (siguiente) => {
       if (siguiente === "active" && sesionViva.current) {
         iniciarConexion(token).catch(() => {});
-        revisarAvisoAlVolver().catch(() => {});
       }
     });
     return () => {
@@ -229,6 +229,7 @@ export default function App() {
                 setPagina("principal");
               }}
               onConfiguracion={() => setPagina("configuracion")}
+              onMinimizar={pagina === "principal" ? minimizarApp : undefined}
             />
           ) : null}
           <AvisoPush />
