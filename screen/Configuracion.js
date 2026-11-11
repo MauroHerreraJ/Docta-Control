@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
-  ImageBackground,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { pedirSinAhorro, pedirUbicacionTodoElTiempo } from "../util/fondo";
+import FondoPantalla from "./FondoPantalla";
 import {
   pedirPantallaCompleta,
   pedirSobreOtrasApps,
@@ -95,12 +95,7 @@ function Tecnica({ usuario, onSalir, saliendo, enFondo, diag, onVolver }) {
   }, []);
 
   return (
-    <ImageBackground
-      source={require("../assets/ondas-fondo.png")}
-      style={styles.fondo}
-      imageStyle={styles.fondoImagen}
-      resizeMode="cover"
-    >
+    <FondoPantalla style={styles.fondo} imageStyle={styles.fondoImagen}>
       <View style={styles.barra}>
         <View style={styles.volverCaja}>
           <BotonVolver onPress={onVolver} />
@@ -155,7 +150,7 @@ function Tecnica({ usuario, onSalir, saliendo, enFondo, diag, onVolver }) {
         </Pressable>
       </View>
       </ScrollView>
-    </ImageBackground>
+    </FondoPantalla>
   );
 }
 
@@ -262,12 +257,7 @@ export default function Configuracion({ usuario, onSalir, saliendo, enFondo, dia
   }
 
   return (
-    <ImageBackground
-      source={require("../assets/ondas-fondo.png")}
-      style={styles.fondo}
-      imageStyle={styles.fondoImagen}
-      resizeMode="cover"
-    >
+    <FondoPantalla style={styles.fondo} imageStyle={styles.fondoImagen}>
       <View style={styles.barra}>
         <View style={styles.volverCaja}>
           <BotonVolver onPress={onVolver} />
@@ -436,7 +426,7 @@ export default function Configuracion({ usuario, onSalir, saliendo, enFondo, dia
           </Pressable>
         </View>
       </ScrollView>
-    </ImageBackground>
+    </FondoPantalla>
   );
 }
 

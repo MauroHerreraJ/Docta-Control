@@ -1,6 +1,25 @@
-import { NativeModules, Platform } from "react-native";
+import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import { NativeModules, Platform, Vibration } from "react-native";
 
 const nativo = NativeModules.DoctaOverlay;
+let pulso = null;
+let reproductor = null;
+
+function alarmaIphone() {
+  if (pulso) return;
+  if (!reproductor) {
+    reproductor = createAudioPlayer(require("../assets/alarma-hombre-vivo.wav"));
+    reproductor.loop = true;
+  }
+  setAudioModeAsync({
+    playsInSilentMode: true,
+    interruptionMode: "doNotMix",
+  }).catch(() => {});
+  reproductor.seekTo(0).catch(() => {});
+  reproductor.play();
+  Vibration.vibrate();
+  pulso = setInterval(() => Vibration.vibrate(), 1000);
+}
 
 export async function puedeSobreOtrasApps() {
   if (Platform.OS !== "android" || !nativo?.puede) return false;
@@ -36,6 +55,10 @@ export function pedirPantallaCompleta() {
  * No usa setInterval de JS: sigue con la pantalla apagada.
  */
 export function sonarAlarma() {
+  if (Platform.OS === "ios") {
+    alarmaIphone();
+    return;
+  }
   if (Platform.OS === "android" && nativo?.sonar) {
     nativo.sonar();
   }
@@ -43,6 +66,12 @@ export function sonarAlarma() {
 
 export function callarAlarma() {
   if (nativo?.callar) nativo.callar();
+  Vibration.cancel();
+  if (pulso) {
+    clearInterval(pulso);
+    pulso = null;
+  }
+  if (reproductor) reproductor.pause();
 }
 
 export function cancelarNotificacionAviso() {

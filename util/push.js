@@ -506,7 +506,7 @@ export async function activarPush(tokenSesion) {
     return true;
   }
   try {
-    await registrarTokenPush(sesion, fcm);
+    await registrarTokenPush(sesion, fcm, Platform.OS);
   } catch (err) {
     publicar({ listo: false, error: textoDe(err) });
     console.log(`[push] ${textoDe(err)}`);
@@ -543,7 +543,7 @@ Notifications.addNotificationResponseReceivedListener((respuesta) => {
 Notifications.addPushTokenListener((device) => {
   const fcm = String(device?.data || "").trim();
   if (!sesionPush || !fcm || fcm === tokenGuardado) return;
-  registrarTokenPush(sesionPush, fcm)
+  registrarTokenPush(sesionPush, fcm, Platform.OS)
     .then(() => {
       tokenGuardado = fcm;
       publicar({ listo: true, error: "" });

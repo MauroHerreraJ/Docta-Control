@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { AppState, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import FondoPantalla, { siguienteFondo } from "./FondoPantalla";
 import { useMarco } from "../util/medida";
 import { flushRondaQueue } from "../util/rondaQueue";
 import {
@@ -409,14 +410,11 @@ export default function Principal({
   const ficha = turno ? textoTurno(turno) : null;
   const sinTurno = turnoListo && !ficha;
   return (
-    <ImageBackground
-      source={require("../assets/ondas-fondo.png")}
-      style={styles.fondo}
-      imageStyle={styles.fondoImagen}
-      resizeMode="cover"
-    >
+    <FondoPantalla style={styles.fondo} imageStyle={styles.fondoImagen}>
       <View style={styles.cabecera}>
-        <Text style={styles.titulo} numberOfLines={1}>DoctaControl</Text>
+        <Pressable onLongPress={siguienteFondo} delayLongPress={450}>
+          <Text style={styles.titulo} numberOfLines={1}>DoctaControl</Text>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -554,7 +552,7 @@ export default function Principal({
           <Chevron color="#FFFFFF" />
         </View>
       </ScrollView>
-    </ImageBackground>
+    </FondoPantalla>
   );
 }
 

@@ -1,0 +1,62 @@
+Política de privacidad
+
+Última actualización: 3 de noviembre de 2026
+
+Desit SA es la responsable del tratamiento de los datos personales que se generan al usar la aplicación Docta.
+
+Docta para Android: com.pedrodarrigo.x5_DoctaControl.
+Docta para iPhone: com.pedrodarrigo.doctacontrol.
+
+Docta es una herramienta de trabajo para el vigilador en campo. Funciona junto con el sistema de monitoreo de Desit SA y solo puede usarla quien tenga un usuario autorizado. No está dirigida a menores de 18 años.
+
+Qué datos se usan
+
+Cuenta. Usuario y clave del panel, el token de sesión y los datos del perfil que ya están en el sistema, incluida la foto si el panel la tiene. La clave nueva, cuando el usuario la cambia desde la app.
+
+Identificador del teléfono. Un código que la app genera y guarda en el equipo, para reconocer ese celular en la central.
+
+Datos del equipo. Marca, modelo, sistema operativo, versión de la app, nivel de batería, si está cargando, si el GPS está encendido, tipo de conexión (Wi-Fi o datos móviles), si la app está abierta o en segundo plano, y si el permiso de ubicación fue concedido.
+
+Ubicación. Latitud, longitud y precisión. Con la sesión abierta se envían a la central de Desit SA, también con la pantalla apagada, mientras el servicio está en curso. Al cerrar sesión, la app deja de enviar la posición.
+
+Avisos. El identificador de notificaciones del teléfono, para que la central pueda enviar alertas y el control de hombre vivo. En Android, las notificaciones se entregan por el servicio de mensajería de Google (Firebase Cloud Messaging). En el iPhone, se entregan por el servicio de avisos de Apple.
+
+Rondas, accesos y turno. Puntos marcados por QR o NFC, horarios y registros de ingreso del objetivo asignado.
+
+Novedades. El texto que escribe o dicta el vigilador y, si él los adjunta, hasta tres fotos, un audio o un video tomados con la cámara o el micrófono en ese momento.
+
+Biometría. La huella o el rostro se comprueban solo en el teléfono, para reconocer al usuario. Esos datos biométricos no se envían a Desit SA. La clave se pide igual. En el teléfono puede quedar guardado el nombre de usuario para el próximo ingreso.
+
+Docta no muestra publicidad y no vende datos personales.
+
+Para qué se usan
+
+Los datos se usan para verificar el servicio de vigilancia, registrar rondas, accesos, novedades y alertas, y mantener el vínculo entre el teléfono y la central. No se usan para otra finalidad.
+
+El dictado por voz usa el reconocedor del teléfono para pasar la voz a texto. Docta guarda y envía ese texto solo si el vigilador manda la novedad. El audio queda en el servidor únicamente cuando el vigilador graba un audio y lo adjunta.
+
+Con quién se comparten
+
+Los datos del servicio se envían, por una conexión cifrada, a los servidores de Desit SA. Los usa el personal autorizado de Desit SA y el organismo que opera el monitoreo de esa empresa. No se comparten con terceros ajenos a ese servicio, salvo obligación legal.
+
+Google interviene para entregar el aviso al teléfono Android. Apple interviene para entregar el aviso al iPhone. El alojamiento del servidor puede estar a cargo de un proveedor de infraestructura contratado por Desit SA, que trata los datos solo para prestar ese servicio.
+
+Cuánto tiempo se conservan
+
+Se conservan mientras dura el servicio y durante los plazos que exijan la ley o el contrato de vigilancia. Después se eliminan o se anonimizan. En el teléfono, cerrar sesión borra la sesión. El usuario también puede borrar los datos locales de la app desde los ajustes de Android o desde los ajustes del iPhone.
+
+Derechos
+
+Conforme a la Ley 25.326 de Protección de Datos Personales, el titular puede pedir acceso, rectificación, actualización y, cuando corresponda, la supresión de sus datos. La Agencia de Acceso a la Información Pública es el órgano de control de esa ley.
+
+La cuenta no se crea dentro de Docta: la otorga el panel. Para pedir la baja de la cuenta o la eliminación de los datos hay que escribir a Desit SA. Desit SA va a responder y, si corresponde, eliminar los datos del servidor.
+
+Cambios
+
+Desit SA puede actualizar esta política. La versión vigente es la publicada en esta página, con la fecha de arriba.
+
+Contacto
+
+Desit SA
+Correo: desitoficial@gmail.com
+Domicilio: Av. Duarte Quirós 3891 P1º, X5002APJ Córdoba

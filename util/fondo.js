@@ -1,6 +1,6 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
-import { BackHandler, Linking, PermissionsAndroid, Platform } from "react-native";
+import { Alert, BackHandler, Linking, PermissionsAndroid, Platform } from "react-native";
 import { consultarSolicitud, olvidarSesion, responderSolicitud, restaurarSesion } from "./sesion";
 
 export const TAREA_FONDO = "docta5-servicio";
@@ -307,8 +307,26 @@ export async function pedirSinAhorro() {
   }
 }
 
+/** En el iPhone, Apple pide este aviso antes del permiso de ubicación siempre. */
+function confirmarUbicacionEnIphone() {
+  if (Platform.OS !== "ios") return Promise.resolve(true);
+  return new Promise((resolver) => {
+    Alert.alert(
+      "Ubicación en servicio",
+      "Docta envía tu posición a la central de Desit SA mientras el turno está abierto, también con la pantalla apagada. Al cerrar sesión, el envío se detiene. Para eso el iPhone tiene que permitir la ubicación siempre.",
+      [
+        { text: "Ahora no", style: "cancel", onPress: () => resolver(false) },
+        { text: "Continuar", onPress: () => resolver(true) },
+      ],
+      { cancelable: false },
+    );
+  });
+}
+
 /** Lo abre el vigilador. Pide ubicación todo el tiempo. */
 export async function pedirUbicacionTodoElTiempo() {
+  const sigue = await confirmarUbicacionEnIphone();
+  if (!sigue) return;
   const pedido = await Location.requestBackgroundPermissionsAsync().catch(() => null);
   publicar({ fondo: pedido?.status === "granted" ? "concedido" : "denegado" });
 }

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  ImageBackground,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import FondoPantalla, { siguienteFondo } from "./FondoPantalla";
 import {
   borrarBiometria,
   estadoBiometria,
@@ -135,19 +135,16 @@ export default function Login({ onIngresar }) {
   };
 
   return (
-    <ImageBackground
-      source={require("../assets/ondas-fondo.png")}
-      style={styles.fondo}
-      imageStyle={styles.fondoImagen}
-      resizeMode="cover"
-    >
+    <FondoPantalla style={styles.fondo} imageStyle={styles.fondoImagen}>
     <KeyboardAvoidingView style={styles.capa}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.contenido}
       >
-      <Text style={styles.marca}>DoctaControl</Text>
+      <Pressable onLongPress={siguienteFondo} delayLongPress={450}>
+        <Text style={styles.marca}>DoctaControl</Text>
+      </Pressable>
       <View style={styles.tarjeta}>
         <Text style={styles.titulo}>Ingreso de vigilador</Text>
         {empresa ? (
@@ -236,7 +233,7 @@ export default function Login({ onIngresar }) {
       </View>
       </ScrollView>
     </KeyboardAvoidingView>
-    </ImageBackground>
+    </FondoPantalla>
   );
 }
 
