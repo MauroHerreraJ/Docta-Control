@@ -16,6 +16,8 @@ import {
 export const TAREA_PUSH = "docta5-push";
 /** Canal v2: MAX, lockscreen, vibración. Nuevo id = Android aplica config nueva. */
 const CANAL_AVISO = "aviso-alarma-v2";
+/** Un solo aviso en bandeja: siempre el mismo id (reemplaza, no apila). */
+const NOTIF_AVISO_ID = "docta-aviso-unico";
 
 const estado = { listo: false, error: "", sonido: "default" };
 const oyentes = new Set();
@@ -27,6 +29,7 @@ const resueltos = new Set();
 let bloqueoSinIdTipo = "";
 let bloqueoSinIdHasta = 0;
 let notifLocalId = null;
+let notifEnCurso = null;
 
 /** Espera "Acá estoy". Tope de seguridad 30 s. */
 const AVISO_HASTA_ACK = true;
@@ -119,11 +122,13 @@ async function puntoRapido() {
 }
 
 function cerrarPushEnBandeja() {
-  const id = notifLocalId;
+  const id = notifLocalId || NOTIF_AVISO_ID;
   notifLocalId = null;
-  if (id) {
-    Notifications.dismissNotificationAsync(id).catch(() => {});
-    Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  Notifications.dismissNotificationAsync(id).catch(() => {});
+  Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  if (id !== NOTIF_AVISO_ID) {
+    Notifications.dismissNotificationAsync(NOTIF_AVISO_ID).catch(() => {});
+    Notifications.cancelScheduledNotificationAsync(NOTIF_AVISO_ID).catch(() => {});
   }
   cancelarNotificacionAviso();
   Notifications.dismissAllNotificationsAsync?.().catch(() => {});
@@ -137,7 +142,7 @@ export function resolverAviso(cumplio) {
   cerrarAviso();
   cerrarPushEnBandeja();
   const clientId = String(actual.clientId || "");
-  const esHombre = actual.tipo === "hombre_vivo";
+  const esHombre = actual.tipo === "hombre_vivo" || actual.tipo === "caida";
   if (esHombre && clientId && reportados.has(clientId)) return;
   if (esHombre && clientId) reportados.add(clientId);
   if (!cumplio && !esHombre) return;
@@ -168,18 +173,59 @@ function fechaDe(notification) {
 }
 
 function tipoVisible(tipo) {
-  return tipo === "aviso-panel" || tipo === "hombre_vivo";
+  return tipo === "aviso-panel" || tipo === "hombre_vivo" || tipo === "caida";
 }
 
 function inferirTipo(tipo, titulo, cuerpo) {
   const limpio = String(tipo || "").trim();
   if (tipoVisible(limpio)) return limpio;
   const texto = `${titulo || ""} ${cuerpo || ""}`.toLowerCase();
+  if (texto.includes("caída") || texto.includes("caida")) return "caida";
   if (texto.includes("hombre vivo")) return "hombre_vivo";
   if (texto.includes("aviso") || texto.includes("doctacontrol") || texto.includes("acá estoy")) {
     return "aviso-panel";
   }
   return limpio;
+}
+
+export function avisoEstaAbierto() {
+  return Boolean(aviso.abierto);
+}
+
+/**
+ * Tras detectar una caída: crea el evento en el servidor (si hay turno)
+ * y abre el mismo cartel de confirmación.
+ */
+export async function dispararHombreVivoPorCaida(tokenSesion) {
+  if (aviso.abierto) return null;
+  const { solicitarHombreVivoPorCaida } = await import("./sesion");
+  const token = String(tokenSesion || "").trim();
+  let clientId = "";
+  let programaId = "";
+  if (token) {
+    try {
+      const res = await solicitarHombreVivoPorCaida(token);
+      clientId = String(res?.clientId || "").trim();
+      programaId = String(res?.programaId || "").trim();
+    } catch (err) {
+      console.log(`[caida] servidor: ${err?.message || err}`);
+    }
+  }
+  if (!clientId) {
+    clientId = `caida-local-${Date.now()}`;
+  }
+  abrirCartel(
+    {
+      tipo: "caida",
+      clientId,
+      programaId,
+      title: "Posible caída",
+      message: "Confirmá que estás bien",
+      pushId: "",
+    },
+    Date.now(),
+  );
+  return clientId;
 }
 
 function datosDe(origen) {
@@ -269,34 +315,46 @@ function abrirCartel(datos, _cuando) {
 async function mostrarNotificacionCritica(datos) {
   if (Platform.OS !== "android") return;
   if (yaResuelto(datos)) return;
-  if (notifLocalId) {
-    await Notifications.dismissNotificationAsync(notifLocalId).catch(() => {});
-    await Notifications.cancelScheduledNotificationAsync(notifLocalId).catch(() => {});
-    notifLocalId = null;
+  if (notifEnCurso) {
+    await notifEnCurso.catch(() => {});
   }
-  notifLocalId = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: datos.title || "DoctaControl",
-      body: datos.message || "ACÁ ESTOY",
-      sound: leerAlarmaConfig().tipo === "none" ? false : "default",
-      priority: Notifications.AndroidNotificationPriority.MAX,
-      sticky: true,
-      autoDismiss: false,
-      data: {
-        tipo: datos.tipo,
-        id: datos.clientId,
-        programaId: datos.programaId,
+  notifEnCurso = (async () => {
+    // Quita nativa (7041) + cualquier residual para no apilar.
+    cancelarNotificacionAviso();
+    await Notifications.dismissAllNotificationsAsync?.().catch(() => {});
+    await Notifications.dismissNotificationAsync(NOTIF_AVISO_ID).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(NOTIF_AVISO_ID).catch(() => {});
+    if (notifLocalId && notifLocalId !== NOTIF_AVISO_ID) {
+      await Notifications.dismissNotificationAsync(notifLocalId).catch(() => {});
+      await Notifications.cancelScheduledNotificationAsync(notifLocalId).catch(() => {});
+    }
+    notifLocalId = await Notifications.scheduleNotificationAsync({
+      identifier: NOTIF_AVISO_ID,
+      content: {
+        title: datos.title || "DoctaControl",
+        body: datos.message || "Confirmá que estás en el puesto.",
+        sound: leerAlarmaConfig().tipo === "none" ? false : "default",
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        sticky: true,
+        autoDismiss: false,
+        data: {
+          tipo: datos.tipo,
+          id: datos.clientId,
+          programaId: datos.programaId,
+          channelId: CANAL_AVISO,
+          tag: NOTIF_AVISO_ID,
+        },
         channelId: CANAL_AVISO,
+        vibrate: patronVibracion(leerAlarmaConfig().vibracion) || [0],
       },
-      ...(Platform.OS === "android"
-        ? {
-            channelId: CANAL_AVISO,
-            vibrate: patronVibracion(leerAlarmaConfig().vibracion) || [0],
-          }
-        : {}),
-    },
-    trigger: null,
-  });
+      trigger: null,
+    });
+  })();
+  try {
+    await notifEnCurso;
+  } finally {
+    notifEnCurso = null;
+  }
 }
 
 /** El push visible abre el cartel. Ya no caduca a los 10 s de llegada. */
@@ -406,11 +464,13 @@ Notifications.setNotificationHandler({
     if (visible) {
       setTimeout(() => abrirCartel(datos, Date.now()), 0);
     }
+    // Android: una sola en bandeja (nativa o schedule con id fijo).
+    // Si Expo también lista el remoto, se apilan.
+    const mostrarEnSistema = visible && Platform.OS !== "android";
     return {
-      // Nivel 1: visible en pantalla bloqueada / bandeja.
-      shouldShowBanner: visible,
-      shouldShowList: visible,
-      shouldPlaySound: visible && leerAlarmaConfig().tipo !== "none",
+      shouldShowBanner: mostrarEnSistema,
+      shouldShowList: mostrarEnSistema,
+      shouldPlaySound: visible && leerAlarmaConfig().tipo !== "none" && Platform.OS !== "android",
       shouldSetBadge: false,
       priority: Notifications.AndroidNotificationPriority.MAX,
     };

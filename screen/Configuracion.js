@@ -111,7 +111,7 @@ function Tecnica({ usuario, onSalir, saliendo, enFondo, diag, onVolver }) {
       <Text style={styles.rol}>Vigilador</Text>
 
       <View style={styles.tarjeta}>
-        <Text style={styles.titulo}>Configuración</Text>
+        <Text style={styles.titulo}>Estado del servicio</Text>
         <Text style={styles.detalle}>{textoServicio(diag, enFondo)}</Text>
         <Text style={styles.linea}>{textoPush(push)}</Text>
         <Text style={styles.linea}>{textoFondo(diag)}</Text>
@@ -126,6 +126,13 @@ function Tecnica({ usuario, onSalir, saliendo, enFondo, diag, onVolver }) {
         <Text style={styles.linea}>{textoHttp(diag)}</Text>
         {diag?.ultimoError ? <Text style={styles.error}>{diag.ultimoError}</Text> : null}
         {diag?.nota ? <Text style={styles.linea}>{diag.nota}</Text> : null}
+      </View>
+
+      <View style={styles.tarjeta}>
+        <Text style={styles.titulo}>Segundo plano y avisos</Text>
+        <Text style={styles.detalle}>
+          Sin estos permisos Android puede dormir la app o dejar el aviso solo como notificación.
+        </Text>
         <Text style={styles.linea}>
           {pantallaCompleta
             ? "Pantalla completa de aviso permitida."
@@ -272,11 +279,34 @@ export default function Configuracion({ usuario, onSalir, saliendo, enFondo, dia
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <Pressable onLongPress={() => setVista(vista === "candado" ? "clave" : "candado")} delayLongPress={700}>
+          <Text style={styles.pantallaTitulo}>Configuración</Text>
+        </Pressable>
+
+        {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+
+        {vista === "candado" ? (
+          <View style={styles.tarjeta}>
+            <Text style={styles.titulo}>Acceso técnico</Text>
+            <Text style={styles.detalle}>Código para abrir los parámetros de conexión.</Text>
+            <Text style={styles.etiqueta}>Código</Text>
+            <TextInput
+              style={styles.campo}
+              value={codigo}
+              onChangeText={setCodigo}
+              secureTextEntry
+              keyboardType="number-pad"
+              editable={!guardando}
+            />
+            <Pressable style={styles.extra} onPress={abrirOculta}>
+              <Text style={styles.extraTexto}>Abrir</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <View style={styles.tarjeta}>
-          <Pressable onLongPress={() => setVista(vista === "candado" ? "clave" : "candado")} delayLongPress={700}>
-            <Text style={styles.titulo}>Configuración</Text>
-          </Pressable>
-          <Text style={styles.detalle}>Cambiá la clave de ingreso. Después hay que entrar de nuevo.</Text>
+          <Text style={styles.titulo}>Clave de ingreso</Text>
+          <Text style={styles.detalle}>Cambiá la clave. Después hay que entrar de nuevo.</Text>
 
           <Text style={styles.etiqueta}>Clave actual</Text>
           <TextInput
@@ -306,40 +336,6 @@ export default function Configuracion({ usuario, onSalir, saliendo, enFondo, dia
             autoCapitalize="none"
           />
 
-          {vista === "candado" ? (
-            <>
-              <Text style={styles.etiqueta}>Código</Text>
-              <TextInput
-                style={styles.campo}
-                value={codigo}
-                onChangeText={setCodigo}
-                secureTextEntry
-                keyboardType="number-pad"
-                editable={!guardando}
-              />
-              <Pressable style={styles.extra} onPress={abrirOculta}>
-                <Text style={styles.extraTexto}>Abrir</Text>
-              </Pressable>
-            </>
-          ) : null}
-
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          {inicioAbierto ? (
-            <>
-              <Text style={styles.etiqueta}>Clave para iniciar de cero</Text>
-              <TextInput
-                style={styles.campo}
-                value={claveInicio}
-                onChangeText={setClaveInicio}
-                secureTextEntry
-                keyboardType="number-pad"
-                editable={!iniciando}
-                autoCapitalize="none"
-              />
-            </>
-          ) : null}
-
           <Pressable
             style={[styles.boton, (guardando || iniciando) && styles.botonOff]}
             onPress={guardar}
@@ -351,20 +347,12 @@ export default function Configuracion({ usuario, onSalir, saliendo, enFondo, dia
               <Text style={styles.botonTexto}>Guardar clave</Text>
             )}
           </Pressable>
-          <Pressable
-            style={[styles.extra, iniciando && styles.botonOff]}
-            onPress={iniciarDeCero}
-            disabled={iniciando || guardando}
-          >
-            {iniciando ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <Text style={styles.extraTexto}>{inicioAbierto ? "Borrar e iniciar" : "Iniciar"}</Text>
-            )}
-          </Pressable>
-          <Text style={styles.seccion}>Alarma del aviso</Text>
+        </View>
+
+        <View style={styles.tarjeta}>
+          <Text style={styles.titulo}>Alarma del aviso</Text>
           <Text style={styles.detalle}>
-            El volumen de las notificaciones del sistema también depende de los controles de Android.
+            El volumen de las notificaciones también depende de los controles de Android.
           </Text>
 
           <Text style={styles.etiqueta}>Volumen de alarma: {alarma.volumen}%</Text>
@@ -423,6 +411,40 @@ export default function Configuracion({ usuario, onSalir, saliendo, enFondo, dia
             }}
           >
             <Text style={styles.extraTexto}>{probando ? "Detener prueba" : "Probar sonido"}</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.tarjeta}>
+          <Text style={styles.titulo}>Iniciar de cero</Text>
+          <Text style={styles.detalle}>
+            Borra la sesión y los datos de este celular. Hay que cargar todo de nuevo.
+          </Text>
+
+          {inicioAbierto ? (
+            <>
+              <Text style={styles.etiqueta}>Clave para iniciar de cero</Text>
+              <TextInput
+                style={styles.campo}
+                value={claveInicio}
+                onChangeText={setClaveInicio}
+                secureTextEntry
+                keyboardType="number-pad"
+                editable={!iniciando}
+                autoCapitalize="none"
+              />
+            </>
+          ) : null}
+
+          <Pressable
+            style={[styles.extra, iniciando && styles.botonOff]}
+            onPress={iniciarDeCero}
+            disabled={iniciando || guardando}
+          >
+            {iniciando ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.extraTexto}>{inicioAbierto ? "Borrar e iniciar" : "Iniciar"}</Text>
+            )}
           </Pressable>
         </View>
       </ScrollView>
@@ -498,8 +520,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
+  pantallaTitulo: {
+    marginTop: 4,
+    marginBottom: 4,
+    color: "#FFFFFF",
+    fontSize: 22,
+    fontWeight: "800",
+    textAlign: "center",
+  },
   tarjeta: {
-    marginTop: 20,
+    marginTop: 14,
     backgroundColor: "rgba(186, 198, 208, 0.35)",
     borderRadius: 16,
     padding: 18,
@@ -529,6 +559,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  errorBanner: {
+    marginTop: 10,
+    marginBottom: 2,
+    color: "#FEE2E2",
+    fontSize: 14,
+    fontWeight: "700",
+    lineHeight: 20,
+    textAlign: "center",
+  },
   extra: {
     marginTop: 12,
     borderRadius: 16,
@@ -542,12 +581,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "700",
-  },
-  seccion: {
-    marginTop: 22,
-    color: "#1A2B3C",
-    fontSize: 16,
-    fontWeight: "800",
   },
   fila: {
     marginTop: 10,
@@ -584,7 +617,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   boton: {
-    marginTop: 22,
+    marginTop: 18,
     backgroundColor: "#0F76C4",
     borderRadius: 16,
     minHeight: 48,

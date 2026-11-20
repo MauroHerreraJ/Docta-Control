@@ -14,6 +14,7 @@ import RondaRecorrido from "./screen/RondaRecorrido";
 import Rondas from "./screen/Rondas";
 import { iniciarConexion, pararConexion, suscribirDiagnostico } from "./util/fondo";
 import { minimizarApp } from "./util/overlay";
+import { iniciarDeteccionCaida, pararDeteccionCaida } from "./util/caida";
 import { activarPush, cerrarAviso, olvidarPush } from "./util/push";
 import {
   borrarTodoDelTelefono,
@@ -106,6 +107,7 @@ export default function App() {
         if (vivo) setEnFondo(false);
       });
     activarPush(token).catch(() => {});
+    iniciarDeteccionCaida(token).catch(() => {});
     const off = suscribirDiagnostico((dato) => {
       if (!vivo) return;
       setDiag(dato);
@@ -119,6 +121,7 @@ export default function App() {
     return () => {
       vivo = false;
       sesionViva.current = false;
+      pararDeteccionCaida();
       off();
       estado.remove();
     };
@@ -132,6 +135,7 @@ export default function App() {
     setRondaId(null);
     cerrarAviso();
     olvidarPush();
+    pararDeteccionCaida();
     await pararConexion();
     await borrarTodoDelTelefono();
     setUsuario(null);
@@ -147,6 +151,7 @@ export default function App() {
     setRondaId(null);
     cerrarAviso();
     olvidarPush();
+    pararDeteccionCaida();
     const token = usuario?.token;
     setUsuario(null);
     try {

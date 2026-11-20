@@ -49,7 +49,8 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.USE_FULL_SCREEN_INTENT",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACTIVITY_RECOGNITION"
       ]
     },
     "plugins": [
@@ -102,6 +103,12 @@
         {
           "microphonePermission": "Docta usa el micrófono para dictar novedades.",
           "speechRecognitionPermission": "Docta usa el reconocimiento de voz para dictar novedades."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Docta usa el movimiento del celular para detectar una posible caída y pedir confirmación."
         }
       ],
       "expo-asset",

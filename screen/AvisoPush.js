@@ -22,6 +22,8 @@ export default function AvisoPush() {
   }, [aviso.abierto, aviso.id, aviso.hasta]);
 
   const hombre = aviso.tipo === "hombre_vivo";
+  const caida = aviso.tipo === "caida";
+  const etiqueta = caida ? "Posible caída" : hombre ? "Hombre vivo" : "Aviso del panel";
 
   return (
     <Modal
@@ -33,7 +35,7 @@ export default function AvisoPush() {
       onRequestClose={() => {}}
     >
       <View style={[styles.pantalla, { paddingTop: arriba, paddingBottom: abajo }]}>
-        <Text style={styles.etiqueta}>{hombre ? "Hombre vivo" : "Aviso del panel"}</Text>
+        <Text style={styles.etiqueta}>{etiqueta}</Text>
         <Pressable
           style={styles.boton}
           onPress={() => resolverAviso(true)}

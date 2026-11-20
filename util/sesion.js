@@ -361,6 +361,12 @@ export async function informarHombreVivo(token, { clientId, programaId, cumplio,
   return pedir("/api/hombre-vivo/mias", { method: "POST", token, body });
 }
 
+/** App detectó posible caída: el servidor crea el aviso pendiente del turno. */
+export async function solicitarHombreVivoPorCaida(token) {
+  if (!token) return null;
+  return pedir("/api/hombre-vivo/mias/caida", { method: "POST", token, body: {} });
+}
+
 /** Turno en curso del vigilador: objetivo, horario y estado. */
 export async function turnoActual(token) {
   if (!token) return null;
