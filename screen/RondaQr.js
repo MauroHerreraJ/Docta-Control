@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { codigoQrDocta } from "../util/codigoNfc";
+import { duranteSalidaExterna } from "../util/pausaApp";
 
 export default function RondaQr({ onCodigo, alto }) {
   const [permiso, pedir] = useCameraPermissions();
@@ -11,7 +12,7 @@ export default function RondaQr({ onCodigo, alto }) {
   useEffect(() => {
     if (!permiso || permiso.granted || pedido || !permiso.canAskAgain) return;
     setPedido(true);
-    pedir();
+    duranteSalidaExterna(() => pedir()).catch(() => {});
   }, [permiso, pedir, pedido]);
 
   if (!permiso?.granted) {

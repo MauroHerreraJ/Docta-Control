@@ -8,9 +8,13 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
@@ -21,8 +25,8 @@ import expo.modules.notifications.service.ExpoFirebaseMessagingService
 class AvisoFirebaseService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     val tipo = remoteMessage.data["tipo"]
-    val cartel = tipo == "aviso-panel" || tipo == "hombre_vivo"
-    if (!cartel || MainActivity.enPantalla) {
+    val cartel = tipo == "aviso-panel" || tipo == "hombre_vivo" || tipo == "caida"
+    if (!cartel) {
       super.onMessageReceived(remoteMessage)
       return
     }
@@ -31,10 +35,37 @@ class AvisoFirebaseService : ExpoFirebaseMessagingService() {
     } catch (_: Exception) {
       /* ignore */
     }
+    if (MainActivity.enPantalla) {
+      // La activity visible abre Acá estoy. Expo también se lo pasa a JS.
+      MainActivity.abrirCartel(remoteMessage.data)
+      super.onMessageReceived(remoteMessage)
+      return
+    }
     try {
       abrirPantalla(remoteMessage.data)
     } catch (_: Exception) {
       // Un aviso no puede cerrar la app.
+    }
+    avisarJs(remoteMessage.data)
+  }
+
+  private fun avisarJs(data: Map<String, String>) {
+    Handler(Looper.getMainLooper()).post {
+      try {
+        val reactContext = (application as? MainApplication)?.reactHost?.currentReactContext ?: return@post
+        val aviso = Arguments.createMap().apply {
+          putString("tipo", data["tipo"] ?: "")
+          putString("id", data["id"] ?: "")
+          putString("programaId", data["programaId"] ?: "")
+          putString("title", data["title"] ?: "")
+          putString("message", data["message"] ?: "")
+        }
+        reactContext
+          .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+          .emit("avisoEnPantalla", aviso)
+      } catch (_: Exception) {
+        /* La activity lo vuelve a emitir si el proceso recién arranca. */
+      }
     }
   }
 
@@ -80,6 +111,8 @@ class AvisoFirebaseService : ExpoFirebaseMessagingService() {
       putExtra(MainActivity.EXTRA_TIPO, data["tipo"])
       putExtra(MainActivity.EXTRA_ID, data["id"])
       putExtra(MainActivity.EXTRA_PROGRAMA, data["programaId"])
+      putExtra(MainActivity.EXTRA_TITULO, data["title"])
+      putExtra(MainActivity.EXTRA_MENSAJE, data["message"])
       addFlags(
         Intent.FLAG_ACTIVITY_NEW_TASK or
           Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -121,13 +154,15 @@ class AvisoFirebaseService : ExpoFirebaseMessagingService() {
       .setFullScreenIntent(aviso, fsi)
       .build()
 
-    // Siempre publica: en pantalla bloqueada Android usa fullScreenIntent si está permitido.
+    // Un solo aviso: primero se borran los anteriores del mismo canal.
     if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+      limpiarAvisos(this)
       manager.notify(AVISO_ID, notif)
     }
 
     val overlay = Settings.canDrawOverlays(this)
-    if (overlay || fsi) {
+    // En primer plano siempre trae la activity. En segundo plano, solo si Android lo permite.
+    if (MainActivity.enPantalla || overlay || fsi) {
       try {
         startActivity(intent)
       } catch (_: Exception) {
@@ -139,5 +174,18 @@ class AvisoFirebaseService : ExpoFirebaseMessagingService() {
   companion object {
     const val AVISO_ID = 7041
     const val CANAL = "aviso-alarma-v2"
+
+    /** Saca de la bandeja los avisos de este canal, con o sin tag. */
+    fun limpiarAvisos(context: android.content.Context) {
+      val manager = context.getSystemService(NotificationManager::class.java) ?: return
+      if (Build.VERSION.SDK_INT >= 23) {
+        for (activa in manager.activeNotifications) {
+          val canal = if (Build.VERSION.SDK_INT >= 26) activa.notification.channelId else null
+          if (canal != CANAL && activa.id != AVISO_ID) continue
+          if (activa.tag != null) manager.cancel(activa.tag, activa.id) else manager.cancel(activa.id)
+        }
+      }
+      manager.cancel(AVISO_ID)
+    }
   }
 }

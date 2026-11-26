@@ -20,6 +20,7 @@ import { CERCA_M, distanceMeters, formatMetros, RADIO_M } from "../util/rondaGeo
 import { buildRondaMapHtml } from "../util/rondaMapHtml";
 import { enqueueRondaOp, flushRondaQueue, getRondaQueue, sinRed } from "../util/rondaQueue";
 import { codigoNfcDocta, textoDeTagNfc } from "../util/codigoNfc";
+import { duranteSalidaExterna } from "../util/pausaApp";
 import { cerrarRonda, iniciarRonda, marcarPuntoRonda, rondasDelTurno } from "../util/sesion";
 
 function Icono({ name, size = 16, color = "#222" }) {
@@ -174,7 +175,7 @@ export default function RondaRecorrido({ token, rondaId, onVolver }) {
     let alive = true;
     (async () => {
       try {
-        const perm = await Location.requestForegroundPermissionsAsync();
+        const perm = await duranteSalidaExterna(() => Location.requestForegroundPermissionsAsync());
         if (!alive) return;
         if (perm.status !== "granted") {
           setGpsError("Sin permiso de ubicación");

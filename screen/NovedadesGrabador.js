@@ -6,6 +6,7 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
+import { duranteSalidaExterna } from "../util/pausaApp";
 
 function Marca({ nombre, size, color }) {
   const glifo = nombre === "stop" ? "■" : nombre === "trash" ? "×" : "●";
@@ -50,7 +51,7 @@ export default function NovedadesGrabador({ puede, sending, escuchando, audioUri
   };
 
   const pedirMic = async () => {
-    const permiso = await requestRecordingPermissionsAsync();
+    const permiso = await duranteSalidaExterna(() => requestRecordingPermissionsAsync());
     if (permiso.granted) return true;
     Alert.alert(
       "Micrófono",

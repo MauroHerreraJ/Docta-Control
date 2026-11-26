@@ -361,6 +361,18 @@ export async function informarHombreVivo(token, { clientId, programaId, cumplio,
   return pedir("/api/hombre-vivo/mias", { method: "POST", token, body });
 }
 
+/** El vigilador avisa un alerta del objetivo donde está en turno. */
+export async function enviarAlertaObjetivo(token) {
+  if (!token) return null;
+  return pedir("/api/alertas/mias", { method: "POST", token, body: { tipo: "objetivo" } });
+}
+
+/** Pánico del objetivo en turno. La empresa lo recibe como alarma fuerte. */
+export async function enviarPanico(token) {
+  if (!token) return null;
+  return pedir("/api/alertas/mias", { method: "POST", token, body: { tipo: "panico" } });
+}
+
 /** App detectó posible caída: el servidor crea el aviso pendiente del turno. */
 export async function solicitarHombreVivoPorCaida(token) {
   if (!token) return null;
@@ -371,6 +383,36 @@ export async function solicitarHombreVivoPorCaida(token) {
 export async function turnoActual(token) {
   if (!token) return null;
   return pedir(`/api/asignaciones/mias?_t=${Date.now()}`, { method: "GET", token });
+}
+
+/** Cobertura semanal del objetivo donde está el vigilador. */
+export async function coberturaDelTurno(token, desdeIso, hastaIso) {
+  if (!token) return null;
+  const mio = await turnoActual(token);
+  const cuenta = mio?.activa?.cuentaId;
+  const cuentaId = String(cuenta?._id || "").trim();
+  const objetivo = String(cuenta?.nombrefantasia || cuenta?.nombre || "").trim();
+  if (!cuentaId) {
+    return {
+      objetivo: "",
+      vigiladorId: String(mio?.vigiladorId || ""),
+      calendarios: null,
+      asignaciones: [],
+    };
+  }
+  const [ficha, lista] = await Promise.all([
+    pedir(`/api/cuentas/${encodeURIComponent(cuentaId)}`, { method: "GET", token }),
+    pedir(
+      `/api/asignaciones?cuentaId=${encodeURIComponent(cuentaId)}&desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}`,
+      { method: "GET", token },
+    ),
+  ]);
+  return {
+    objetivo: String(ficha?.nombrefantasia || ficha?.nombre || objetivo).trim(),
+    vigiladorId: String(mio?.vigiladorId || ""),
+    calendarios: ficha?.calendarios || null,
+    asignaciones: Array.isArray(lista) ? lista : [],
+  };
 }
 
 /** Rondas del turno, con puntos y marcas. */
@@ -420,7 +462,7 @@ export async function novedadesDelTurno(token) {
 
 export async function crearNovedad(
   token,
-  { texto, at, clientId, fotos = [], audio, video, onProgress } = {},
+  { texto, at, clientId, alertaId, fotos = [], audio, video, onProgress } = {},
 ) {
   if (!token) return null;
   const fotosOk = (fotos || []).filter((foto) => foto?.uri).slice(0, 3);
@@ -429,13 +471,14 @@ export async function crearNovedad(
     return pedir("/api/novedades/mias", {
       method: "POST",
       token,
-      body: { texto, at, clientId },
+      body: { texto, at, clientId, alertaId },
     });
   }
   const form = new FormData();
   form.append("texto", String(texto || ""));
   if (at) form.append("at", at);
   if (clientId) form.append("clientId", clientId);
+  if (alertaId) form.append("alertaId", String(alertaId));
   fotosOk.forEach((foto, index) => {
     form.append("fotos", {
       uri: foto.uri,

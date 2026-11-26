@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { Alert, BackHandler, Linking, PermissionsAndroid, Platform } from "react-native";
+import { duranteSalidaExterna } from "./pausaApp";
 import { consultarSolicitud, olvidarSesion, responderSolicitud, restaurarSesion } from "./sesion";
 
 export const TAREA_FONDO = "docta5-servicio";
@@ -28,6 +29,10 @@ let tokenEnviado = "";
 let intervaloAplicado = 0;
 let consultaTimer = null;
 let cerrada = false;
+
+export function conexionCerrada() {
+  return cerrada;
+}
 let corte = null;
 let servicioCola = Promise.resolve();
 
@@ -291,7 +296,9 @@ async function pedirAviso() {
     PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
   ).catch(() => false);
   if (tiene) return;
-  await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
+  await duranteSalidaExterna(() =>
+    PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {}),
+  );
 }
 
 const PAQUETE = "com.pedrodarrigo.x5_DoctaControl";
@@ -327,7 +334,9 @@ function confirmarUbicacionEnIphone() {
 export async function pedirUbicacionTodoElTiempo() {
   const sigue = await confirmarUbicacionEnIphone();
   if (!sigue) return;
-  const pedido = await Location.requestBackgroundPermissionsAsync().catch(() => null);
+  const pedido = await duranteSalidaExterna(() =>
+    Location.requestBackgroundPermissionsAsync().catch(() => null),
+  );
   publicar({ fondo: pedido?.status === "granted" ? "concedido" : "denegado" });
 }
 
@@ -358,7 +367,7 @@ async function arrancarServicioAhora({ pedirPermiso = false } = {}) {
       publicar({ servicio: "sin permiso" });
       return false;
     }
-    const frente = await Location.requestForegroundPermissionsAsync();
+    const frente = await duranteSalidaExterna(() => Location.requestForegroundPermissionsAsync());
     if (frente.status !== "granted" || cerrada) {
       publicar({ servicio: "sin permiso" });
       return false;

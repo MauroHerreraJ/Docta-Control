@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import FondoPantalla, { siguienteFondo } from "./FondoPantalla";
-import { useMarco } from "../util/medida";
+import { useMarco, useMedida } from "../util/medida";
 import { flushRondaQueue } from "../util/rondaQueue";
 import {
   accesosDelTurno,
@@ -11,6 +11,8 @@ import {
   perfilDelVigilador,
   rondasDelTurno,
   tareasDeHoy,
+  enviarAlertaObjetivo,
+  enviarPanico,
   turnoActual,
 } from "../util/sesion";
 
@@ -262,6 +264,11 @@ function textoTurno(turno) {
   };
 }
 
+function tieneCentral(turno) {
+  const proveedor = String(turno?.empresaId?.monitoreoProveedor || "").trim();
+  return proveedor === "DoctaMonitoreo" || proveedor === "Keeper";
+}
+
 export function MenuInferior({ activo, onHome, onConfiguracion, onMinimizar }) {
   const home = activo === "home";
   const { abajo } = useMarco();
@@ -306,8 +313,11 @@ export default function Principal({
   onAbrirAsignaciones,
   onAbrirAccesos,
   onAbrirNovedades,
+  onAbrirCalendario,
 }) {
+  const { m } = useMedida();
   const documento = String(usuario?.documento || "").trim();
+  const [enviandoAlerta, setEnviandoAlerta] = useState(false);
   const [foto, setFoto] = useState("");
   const [rondasActivas, setRondasActivas] = useState(null);
   const [tareasCount, setTareasCount] = useState(null);
@@ -400,6 +410,8 @@ export default function Principal({
     return { numero: "0", etiqueta: "" };
   };
 
+  const central = tieneCentral(turno);
+
   const abrirDe = (titulo) => {
     if (titulo === "Rondas") return onAbrirRondas;
     if (titulo === "Asignaciones") return onAbrirAsignaciones;
@@ -419,7 +431,7 @@ export default function Principal({
 
       <ScrollView
         style={styles.lista}
-        contentContainerStyle={styles.contenido}
+        contentContainerStyle={[styles.contenido, styles.contenidoLleno]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.perfil}>
@@ -478,13 +490,24 @@ export default function Principal({
             <Text style={styles.programadoTexto}>
               {ficha ? ficha.estado : sinTurno ? "SIN TURNO" : ""}
             </Text>
+            <Pressable
+              onPress={onAbrirCalendario}
+              hitSlop={6}
+              style={({ pressed }) => [styles.verCalendario, pressed && styles.verCalendarioOn]}
+            >
+              <Text allowFontScaling={false} style={styles.verCalendarioTexto}>
+                Ver calendario
+              </Text>
+            </Pressable>
           </View>
         </View>
 
+        <View style={styles.hueco} />
         <View style={styles.seccionFila}>
           <View style={styles.seccionMarca} />
           <Text style={styles.seccion}>Mi escritorio</Text>
         </View>
+        <View style={styles.botonera}>
         <View style={styles.grilla}>
           {TARJETAS.map((item) => {
             const cuenta = cuentaDe(item);
@@ -527,7 +550,13 @@ export default function Principal({
             const caja = [
               styles.tarjeta,
               item.ancha && styles.tarjetaAncha,
-              { backgroundColor: item.fondo, borderColor: item.borde },
+              {
+                borderRadius: m(14),
+                paddingTop: m(20),
+                paddingBottom: m(13),
+                backgroundColor: item.fondo,
+                borderColor: item.borde,
+              },
             ];
             if (!abrir) {
               return (
@@ -544,13 +573,79 @@ export default function Principal({
           })}
         </View>
 
-        <View style={styles.emergencia}>
-          <View style={styles.emergenciaIcono}>
+        <Pressable
+          disabled={enviandoAlerta}
+          onPress={() => {
+            const token = usuario?.token;
+            if (!token || enviandoAlerta) return;
+            setEnviandoAlerta(true);
+            enviarAlertaObjetivo(token)
+              .then((res) => {
+                onAbrirNovedades?.(res?.alerta?._id || "");
+              })
+              .catch((error) => {
+                Alert.alert("No se envió", error?.message || "No se pudo enviar la alerta.");
+              })
+              .finally(() => setEnviandoAlerta(false));
+          }}
+          style={[
+            styles.emergencia,
+            styles.emergenciaClara,
+            { marginTop: m(32), borderRadius: m(14) },
+            enviandoAlerta && { opacity: 0.6 },
+          ]}
+        >
+          <View style={[styles.emergenciaIcono, { width: m(34), height: m(34), borderRadius: m(17) }]}>
             <Icono nombre="alerta" color="#FFFFFF" />
           </View>
-          <Text style={styles.emergenciaTexto}>ENVIAR EMERGENCIA</Text>
+          <Text
+            style={[styles.emergenciaTexto, { fontSize: m(13) }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
+            {enviandoAlerta ? "Enviando…" : "Alerta objetivo"}
+          </Text>
           <Chevron color="#FFFFFF" />
+        </Pressable>
+        {central ? (
+        <Pressable
+          disabled={enviandoAlerta}
+          onPress={() => {
+            const token = usuario?.token;
+            if (!token || enviandoAlerta) return;
+            setEnviandoAlerta(true);
+            enviarPanico(token)
+              .then((res) => {
+                onAbrirNovedades?.(res?.alerta?._id || "");
+              })
+              .catch((error) => {
+                Alert.alert("No se envió", error?.message || "No se pudo enviar el pánico.");
+              })
+              .finally(() => setEnviandoAlerta(false));
+          }}
+          style={[
+            styles.emergencia,
+            { marginTop: m(9), borderRadius: m(14) },
+            enviandoAlerta && { opacity: 0.6 },
+          ]}
+        >
+          <View style={[styles.emergenciaIcono, { width: m(34), height: m(34), borderRadius: m(17) }]}>
+            <Icono nombre="alerta" color="#FFFFFF" />
+          </View>
+          <Text
+            style={[styles.emergenciaTexto, { fontSize: m(13) }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
+            {enviandoAlerta ? "Enviando…" : "PÁNICO MONITOREO"}
+          </Text>
+          <Chevron color="#FFFFFF" />
+        </Pressable>
+        ) : null}
         </View>
+        <View style={styles.hueco} />
       </ScrollView>
     </FondoPantalla>
   );
@@ -602,6 +697,9 @@ const styles = StyleSheet.create({
   contenido: {
     paddingHorizontal: 16,
     paddingBottom: 10,
+  },
+  contenidoLleno: {
+    flexGrow: 1,
   },
   perfil: {
     flexDirection: "row",
@@ -702,10 +800,25 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   programado: {
+    alignItems: "flex-end",
+    gap: 6,
     backgroundColor: "transparent",
-    borderRadius: 999,
     paddingHorizontal: 0,
     paddingVertical: 0,
+  },
+  verCalendario: {
+    backgroundColor: "#3B82F6",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  verCalendarioOn: {
+    backgroundColor: "#2563EB",
+  },
+  verCalendarioTexto: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "800",
   },
   programadoTexto: {
     color: "#3B82F6",
@@ -731,19 +844,27 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "800",
   },
+  botonera: {
+    alignSelf: "center",
+    width: "86%",
+  },
+  hueco: {
+    flex: 1,
+    minHeight: 12,
+  },
   grilla: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 8,
+    rowGap: 7,
   },
   tarjeta: {
     width: "48%",
-    borderRadius: 16,
-    paddingHorizontal: 8,
-    paddingTop: 24,
-    paddingBottom: 16,
-    minHeight: 148,
+    aspectRatio: 1.16,
+    borderRadius: 14,
+    paddingHorizontal: 7,
+    paddingTop: 20,
+    paddingBottom: 13,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -771,8 +892,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   globo: {
-    width: 66,
-    height: 62,
+    width: 57,
+    height: 53,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -797,9 +918,9 @@ const styles = StyleSheet.create({
     lineHeight: 13,
   },
   iconoCuadro: {
-    width: 54,
-    height: 54,
-    borderRadius: 16,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -811,17 +932,17 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 28,
+    height: 24,
     backgroundColor: "rgba(255,255,255,0.32)",
   },
   iconoSombra: {
     position: "absolute",
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 29,
+    height: 29,
+    borderRadius: 9,
     backgroundColor: "rgba(0,0,0,0.18)",
-    top: 14,
-    left: 12,
+    top: 12,
+    left: 10,
   },
   iconoDibujo: {
     zIndex: 1,
@@ -869,8 +990,8 @@ const styles = StyleSheet.create({
     marginTop: 0,
     paddingRight: 12,
     textAlign: "center",
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 19,
   },
   pastillaLado: {
     flex: 1,
@@ -883,14 +1004,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#138FEF",
   },
   chevron: {
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: "700",
-    lineHeight: 24,
+    lineHeight: 21,
   },
   tarjetaTitulo: {
-    marginTop: 8,
+    marginTop: 7,
     color: "#FFFFFF",
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: "700",
   },
   tarjetaTituloFila: {
@@ -915,22 +1036,27 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   emergencia: {
-    marginTop: 11,
-    minHeight: 80,
-    borderRadius: 16,
+    marginTop: 9,
+    width: "100%",
+    aspectRatio: 4.5,
+    borderRadius: 14,
     backgroundColor: "rgba(232, 104, 104, 0.82)",
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingTop: 6,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingTop: 5,
+    gap: 10,
     borderWidth: 1,
     borderColor: "#F5B0B0",
   },
+  emergenciaClara: {
+    backgroundColor: "rgba(244, 168, 168, 0.92)",
+    borderColor: "#F8D4D4",
+  },
   emergenciaIcono: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: "rgba(255,255,255,0.28)",
     alignItems: "center",
     justifyContent: "center",
@@ -943,9 +1069,9 @@ const styles = StyleSheet.create({
   emergenciaTexto: {
     flex: 1,
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "800",
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   barra: {
     flexShrink: 0,

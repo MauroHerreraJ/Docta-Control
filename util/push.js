@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { AppState, DeviceEventEmitter, Linking, Platform } from "react-native";
 import { despertarConsulta, ordenCerrarApp } from "./fondo";
+import { duranteSalidaExterna } from "./pausaApp";
 import { cargarAlarmaConfig, leerAlarmaConfig, patronVibracion } from "./alarmaConfig";
 import { callarAlarma, cancelarNotificacionAviso, sonarAlarma } from "./overlay";
 import {
@@ -44,7 +45,7 @@ function marcarResuelto(datos) {
   }
   // aviso-panel no trae id: bloquear reapertura sticky un rato.
   bloqueoSinIdTipo = tipo;
-  bloqueoSinIdHasta = Date.now() + 60 * 1000;
+  bloqueoSinIdHasta = Date.now() + 2 * 1000;
 }
 
 function yaResuelto(datos) {
@@ -182,9 +183,6 @@ function inferirTipo(tipo, titulo, cuerpo) {
   const texto = `${titulo || ""} ${cuerpo || ""}`.toLowerCase();
   if (texto.includes("caída") || texto.includes("caida")) return "caida";
   if (texto.includes("hombre vivo")) return "hombre_vivo";
-  if (texto.includes("aviso") || texto.includes("doctacontrol") || texto.includes("acá estoy")) {
-    return "aviso-panel";
-  }
   return limpio;
 }
 
@@ -252,15 +250,23 @@ function datosDe(origen) {
       /* sigue */
     }
   }
-  const title = String(data?.title || content?.title || "DoctaControl");
-  const message = String(
-    data?.message || data?.body || content?.body || "Confirmá que estás en el puesto.",
+  const plano = origen && typeof origen === "object" ? origen : {};
+  const title = String(
+    data?.title || plano.title || content?.title || "DoctaControl",
   );
-  const tipo = inferirTipo(data?.tipo, title, message);
+  const message = String(
+    data?.message ||
+      data?.body ||
+      plano.message ||
+      plano.body ||
+      content?.body ||
+      "Confirmá que estás en el puesto.",
+  );
+  const tipo = inferirTipo(data?.tipo || plano.tipo, title, message);
   return {
     tipo,
-    clientId: String(data?.id || data?.clientId || ""),
-    programaId: String(data?.programaId || ""),
+    clientId: String(data?.id || data?.clientId || plano.id || plano.clientId || ""),
+    programaId: String(data?.programaId || plano.programaId || ""),
     pushId: String(data?.pushId || data?.apnsId || ""),
     title,
     message,
@@ -278,17 +284,16 @@ function avisarServerRecibido(datos) {
 }
 
 /** Nivel 1: el cartel queda hasta Acá estoy (o tope de seguridad). */
-function abrirCartel(datos, _cuando) {
+function abrirCartel(datos, _cuando, publicarBandeja = true) {
   if (!tipoVisible(datos.tipo)) return;
   if (yaResuelto(datos)) return;
   const hasta = AVISO_HASTA_ACK
     ? Date.now() + AVISO_SEGURIDAD_MS
     : Date.now() + 10 * 1000;
-  if (aviso.abierto && aviso.clientId && aviso.clientId === datos.clientId) {
-    iniciarAlarmaCritica();
+  // Mismo aviso (también si no trae id): no publicar otra notificación ni reiniciar la alarma.
+  if (aviso.abierto && String(aviso.clientId || "") === String(datos.clientId || "")) {
     return;
   }
-  if (aviso.abierto && aviso.clientId && !datos.clientId) return;
   if (
     aviso.abierto &&
     aviso.tipo === "hombre_vivo" &&
@@ -309,7 +314,7 @@ function abrirCartel(datos, _cuando) {
   };
   iniciarAlarmaCritica();
   emitirAviso();
-  mostrarNotificacionCritica(datos).catch(() => {});
+  if (publicarBandeja) mostrarNotificacionCritica(datos).catch(() => {});
 }
 
 async function mostrarNotificacionCritica(datos) {
@@ -361,7 +366,8 @@ async function mostrarNotificacionCritica(datos) {
 function abrirAviso(notification) {
   const datos = datosDe(notification);
   if (!tipoVisible(datos.tipo)) return;
-  abrirCartel(datos, fechaDe(notification) || Date.now());
+  const bandeja = Platform.OS === "android" ? AppState.currentState !== "active" : true;
+  abrirCartel(datos, fechaDe(notification) || Date.now(), bandeja);
 }
 
 function datosDeUrl(url) {
@@ -389,7 +395,8 @@ function datosDeUrl(url) {
 function abrirPorEnlace(url) {
   const datos = datosDeUrl(url);
   if (!datos || !tipoVisible(datos.tipo)) return;
-  abrirCartel(datos, Date.now());
+  // En Android la bandeja ya la publicó el servicio nativo.
+  abrirCartel(datos, Date.now(), Platform.OS !== "android");
 }
 
 Linking.getInitialURL().then(abrirPorEnlace).catch(() => {});
@@ -397,7 +404,7 @@ Linking.addEventListener("url", (evento) => abrirPorEnlace(evento?.url));
 DeviceEventEmitter.addListener("avisoEnPantalla", (evento) => {
   const datos = datosDe(evento);
   if (!tipoVisible(datos.tipo)) return;
-  abrirCartel(datos, Date.now());
+  abrirCartel(datos, Date.now(), Platform.OS !== "android");
 });
 
 /** Solo el toque que abrió la app en frío. No se repite al maximizar. */
@@ -462,7 +469,7 @@ Notifications.setNotificationHandler({
     const visible = tipoVisible(datos.tipo);
     // iPhone en primer plano: abrir Acá estoy al llegar el push.
     if (visible) {
-      setTimeout(() => abrirCartel(datos, Date.now()), 0);
+      setTimeout(() => abrirCartel(datos, Date.now(), Platform.OS !== "android"), 0);
     }
     // Android: una sola en bandeja (nativa o schedule con id fijo).
     // Si Expo también lista el remoto, se apilan.
@@ -546,7 +553,7 @@ export async function activarPush(tokenSesion) {
   await prepararCanal();
   const actual = await Notifications.getPermissionsAsync();
   if (actual.status !== "granted") {
-    await Notifications.requestPermissionsAsync().catch(() => {});
+    await duranteSalidaExterna(() => Notifications.requestPermissionsAsync().catch(() => {}));
   }
   let fcm = "";
   try {

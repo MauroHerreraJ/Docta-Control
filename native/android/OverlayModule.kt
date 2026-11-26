@@ -67,8 +67,7 @@ class OverlayModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
   @ReactMethod
   fun cancelarAviso() {
     try {
-      val manager = reactApplicationContext.getSystemService(NotificationManager::class.java)
-      manager?.cancel(AvisoFirebaseService.AVISO_ID)
+      AvisoFirebaseService.limpiarAvisos(reactApplicationContext)
     } catch (_: Exception) {
       /* ignore */
     }

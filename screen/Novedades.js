@@ -17,6 +17,7 @@ import {
 import { requireOptionalNativeModule } from "expo-modules-core";
 import BotonVolver from "./BotonVolver";
 import { useMedida } from "../util/medida";
+import { duranteSalidaExterna } from "../util/pausaApp";
 import { crearNovedad, novedadesDelTurno } from "../util/sesion";
 
 function Icono({ name, size = 16, color = "#222" }) {
@@ -120,7 +121,7 @@ async function liberarAudioAntesDeDictar() {
   }
 }
 
-export default function Novedades({ token, onVolver }) {
+export default function Novedades({ token, onVolver, alertaId = "", onAlertaUsada }) {
   const { m, ancho } = useMedida();
   const [cargando, setCargando] = useState(true);
   const [data, setData] = useState(null);
@@ -198,7 +199,7 @@ export default function Novedades({ token, onVolver }) {
         const actual = await audio.getRecordingPermissionsAsync?.();
         if (!vivo || actual?.granted || actual?.status === "granted") return;
         // Solo dispara el diálogo del sistema; no graba.
-        await audio.requestRecordingPermissionsAsync();
+        await duranteSalidaExterna(() => audio.requestRecordingPermissionsAsync());
       } catch (err) {
         console.warn("[Novedades] permiso mic", err?.message || err);
       }
@@ -232,7 +233,7 @@ export default function Novedades({ token, onVolver }) {
       await liberarAudioAntesDeDictar();
       await new Promise((resolve) => setTimeout(resolve, Platform.OS === "ios" ? 350 : 50));
 
-      const perm = await modulo.requestPermissionsAsync();
+      const perm = await duranteSalidaExterna(() => modulo.requestPermissionsAsync());
       if (!perm?.granted) {
         soltarDictado();
         Alert.alert(
@@ -326,15 +327,15 @@ export default function Novedades({ token, onVolver }) {
       Alert.alert("Cámara", "La foto entra con la próxima compilación de la app.");
       return;
     }
-    const permiso = await ImagePicker.requestCameraPermissionsAsync();
+    const permiso = await duranteSalidaExterna(() => ImagePicker.requestCameraPermissionsAsync());
     if (!permiso.granted) {
       Alert.alert("Cámara", "Hace falta la cámara para adjuntar una foto.");
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({
+    const result = await duranteSalidaExterna(() => ImagePicker.launchCameraAsync({
       quality: 0.5,
       allowsEditing: false,
-    });
+    }));
     if (result.canceled) return;
     const asset = result.assets?.[0];
     if (!asset?.uri) return;
@@ -352,23 +353,25 @@ export default function Novedades({ token, onVolver }) {
       Alert.alert("Cámara", "El video entra con la próxima compilación de la app.");
       return;
     }
-    const permiso = await ImagePicker.requestCameraPermissionsAsync();
+    const permiso = await duranteSalidaExterna(() => ImagePicker.requestCameraPermissionsAsync());
     if (!permiso.granted) {
       Alert.alert("Cámara", "Hace falta la cámara para grabar un video.");
       return;
     }
     try {
       const audio = require("expo-audio");
-      if (audio?.requestRecordingPermissionsAsync) await audio.requestRecordingPermissionsAsync();
+      if (audio?.requestRecordingPermissionsAsync) {
+        await duranteSalidaExterna(() => audio.requestRecordingPermissionsAsync());
+      }
     } catch {
       /* sin micrófono el video puede quedar mudo */
     }
-    const result = await ImagePicker.launchCameraAsync({
+    const result = await duranteSalidaExterna(() => ImagePicker.launchCameraAsync({
       mediaTypes: ["videos"],
       videoMaxDuration: 20,
       videoQuality: ImagePicker.UIImagePickerControllerQualityType?.Low ?? 2,
       videoExportPreset: ImagePicker.VideoExportPreset?.LowQuality,
-    });
+    }));
     if (result.canceled) return;
     const asset = result.assets?.[0];
     if (!asset?.uri) return;
@@ -408,6 +411,7 @@ export default function Novedades({ token, onVolver }) {
         texto: textoEnvio,
         at: new Date().toISOString(),
         clientId: `n_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        alertaId,
         fotos,
         audio: audioUri ? { uri: audioUri } : null,
         video,
@@ -424,6 +428,7 @@ export default function Novedades({ token, onVolver }) {
       setFotos([]);
       setAudioUri("");
       setVideo(null);
+      if (alertaId) onAlertaUsada?.();
     } catch (error) {
       Alert.alert("No se guardó", error?.message || "Probá de nuevo.");
     } finally {

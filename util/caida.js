@@ -1,6 +1,7 @@
 // Import directo: el barrel de expo-sensors carga Pedometer y exige el nativo.
 import Accelerometer from "expo-sensors/build/Accelerometer";
 import { AppState, Platform } from "react-native";
+import { duranteSalidaExterna } from "./pausaApp";
 import { avisoEstaAbierto, dispararHombreVivoPorCaida } from "./push";
 
 /** Muestreo ~20 Hz (bajo el tope de Android 12). */
@@ -83,7 +84,9 @@ async function suscribirSensor() {
     return;
   }
   if (Platform.OS === "ios") {
-    const perm = await Accelerometer.requestPermissionsAsync().catch(() => null);
+    const perm = await duranteSalidaExterna(() =>
+      Accelerometer.requestPermissionsAsync().catch(() => null),
+    );
     if (perm && perm.granted === false) {
       console.log("[caida] sin permiso de movimiento");
       return;

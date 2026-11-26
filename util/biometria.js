@@ -51,6 +51,32 @@ export async function reconocerUsuario() {
   return Boolean(res?.success);
 }
 
+const RECHAZOS = new Set([
+  "user_cancel",
+  "authentication_failed",
+  "lockout",
+  "not_enrolled",
+  "not_available",
+  "passcode_not_set",
+  "user_fallback",
+]);
+
+/** Al volver a la app. Si falla de forma definitiva, hay que cerrar la sesión. */
+export async function confirmarPresencia() {
+  const Local = modulo();
+  if (!Local) return { ok: false, motivo: "rechazo" };
+  const res = await Local.authenticateAsync({
+    promptMessage: "Confirmá que sos vos",
+    promptSubtitle: "Para seguir en DoctaControl",
+    cancelLabel: "Salir",
+    disableDeviceFallback: true,
+    biometricsSecurityLevel: "weak",
+  }).catch(() => null);
+  if (res?.success) return { ok: true, motivo: "" };
+  const error = String(res?.error || "");
+  return { ok: false, motivo: RECHAZOS.has(error) ? "rechazo" : "reintento" };
+}
+
 export async function guardarUsuarioBiometria(usuario) {
   const nombre = String(usuario || "").trim();
   if (!nombre) return;

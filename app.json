@@ -3,7 +3,7 @@
     "name": "Docta",
     "slug": "5_DoctaControl",
     "version": "2.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/doctaoscuro.png",
     "userInterfaceStyle": "light",
     "ios": {
@@ -54,6 +54,12 @@
       ]
     },
     "plugins": [
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT"
+        }
+      ],
       [
         "expo-location",
         {
