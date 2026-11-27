@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import BotonVolver from "./BotonVolver";
 import { useMedida } from "../util/medida";
-import { coberturaDelTurno } from "../util/sesion";
+import { coberturaDeObjetivo, coberturaDelTurno } from "../util/sesion";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const HORAS = [12, 8, 6, 4];
@@ -190,7 +190,7 @@ function armarPuestos(calendarios, asignaciones, dias) {
   return puestos;
 }
 
-export default function Calendario({ token, onVolver }) {
+export default function Calendario({ token, cuentaId, onVolver }) {
   const { m, width, height } = useMedida();
   const apaisado = width > height;
   const hoy = ymdDe(new Date());
@@ -211,14 +211,18 @@ export default function Calendario({ token, onVolver }) {
   const cargar = useCallback(async () => {
     setError("");
     try {
-      const data = await coberturaDelTurno(token, isoDe(lunes, -1), isoDe(sumarDias(lunes, semanas * 7), 1));
+      const desde = isoDe(lunes, -1);
+      const hasta = isoDe(sumarDias(lunes, semanas * 7), 1);
+      const data = cuentaId
+        ? await coberturaDeObjetivo(token, cuentaId, desde, hasta)
+        : await coberturaDelTurno(token, desde, hasta);
       setDatos(data);
     } catch (err) {
       setError(err?.message || "No se pudo cargar la cobertura.");
     } finally {
       setCargando(false);
     }
-  }, [token, lunes, semanas]);
+  }, [token, cuentaId, lunes, semanas]);
 
   useEffect(() => {
     setCargando(true);

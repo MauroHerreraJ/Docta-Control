@@ -239,7 +239,12 @@ async function pedirForm(path, form, token, onProgress) {
   });
 }
 
-/** Login contra el server. Entra solo un usuario con rol vigilador. */
+export function entraEnLaApp(role) {
+  const rol = String(role || "").trim().toLowerCase();
+  return rol === "vigilador" || rol === "admi_vigilador";
+}
+
+/** Login contra el server. Entran vigilador y admi vigilador. */
 export async function ingresarVigilador(usuario, clave) {
   const login = String(usuario || "").trim();
   const password = String(clave || "");
@@ -255,11 +260,11 @@ export async function ingresarVigilador(usuario, clave) {
       source: "5-doctacontrol",
     }),
   });
-  if (String(data?.role || "").toLowerCase() !== "vigilador") {
+  if (!entraEnLaApp(data?.role)) {
     if (data?.token) {
       await pedir("/api/logout", { method: "POST", token: data.token }).catch(() => {});
     }
-    throw new Error("Solo puede ingresar un vigilador.");
+    throw new Error("Solo puede ingresar un vigilador o un admi vigilador.");
   }
   if (!data?.token) {
     throw new Error("El servidor no devolvió la sesión.");
@@ -361,6 +366,18 @@ export async function informarHombreVivo(token, { clientId, programaId, cumplio,
   return pedir("/api/hombre-vivo/mias", { method: "POST", token, body });
 }
 
+/** Alertas de todos los celulares de la empresa del admi vigilador. */
+export async function alertasDeLaEmpresa(token, empresaId) {
+  if (!token) return null;
+  const id = String(empresaId || "").trim();
+  try {
+    return await pedir("/api/alertas/empresa", { method: "GET", token });
+  } catch (error) {
+    if (Number(error?.status) !== 404 || !id) throw error;
+    return pedir(`/api/alertas?empresaId=${encodeURIComponent(id)}`, { method: "GET", token });
+  }
+}
+
 /** El vigilador avisa un alerta del objetivo donde está en turno. */
 export async function enviarAlertaObjetivo(token) {
   if (!token) return null;
@@ -383,6 +400,54 @@ export async function solicitarHombreVivoPorCaida(token) {
 export async function turnoActual(token) {
   if (!token) return null;
   return pedir(`/api/asignaciones/mias?_t=${Date.now()}`, { method: "GET", token });
+}
+
+function nombreObjetivo(cuenta) {
+  return String(cuenta?.nombrefantasia || cuenta?.nombre || "").trim();
+}
+
+function empresaDeCuenta(cuenta) {
+  const empresa = cuenta?.empresaId;
+  if (!empresa) return "";
+  if (typeof empresa === "object") return String(empresa._id || empresa.id || "").trim();
+  return String(empresa).trim();
+}
+
+/** Objetivos de la empresa del admi vigilador. */
+export async function objetivosDeLaEmpresa(token, empresaId) {
+  if (!token) return [];
+  const data = await pedir("/api/cuentas", { method: "GET", token });
+  const lista = Array.isArray(data) ? data : [];
+  const empresa = String(empresaId || "").trim();
+  const propios = empresa ? lista.filter((cuenta) => empresaDeCuenta(cuenta) === empresa) : lista;
+  return propios
+    .map((cuenta) => ({
+      id: String(cuenta?._id || "").trim(),
+      nombre: nombreObjetivo(cuenta) || "Objetivo",
+    }))
+    .filter((cuenta) => cuenta.id)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+/** Cobertura de un objetivo elegido, no del turno propio. */
+export async function coberturaDeObjetivo(token, cuentaId, desdeIso, hastaIso) {
+  const id = String(cuentaId || "").trim();
+  if (!token || !id) {
+    return { objetivo: "", vigiladorId: "", calendarios: null, asignaciones: [] };
+  }
+  const [ficha, lista] = await Promise.all([
+    pedir(`/api/cuentas/${encodeURIComponent(id)}`, { method: "GET", token }),
+    pedir(
+      `/api/asignaciones?cuentaId=${encodeURIComponent(id)}&desde=${encodeURIComponent(desdeIso)}&hasta=${encodeURIComponent(hastaIso)}`,
+      { method: "GET", token },
+    ),
+  ]);
+  return {
+    objetivo: nombreObjetivo(ficha) || "Objetivo",
+    vigiladorId: "",
+    calendarios: ficha?.calendarios || null,
+    asignaciones: Array.isArray(lista) ? lista : [],
+  };
 }
 
 /** Cobertura semanal del objetivo donde está el vigilador. */
@@ -452,6 +517,24 @@ export async function accesosDelTurno(token) {
 export async function crearAcceso(token, body) {
   if (!token) return null;
   return pedir("/api/accesos/mias", { method: "POST", token, body: body || {} });
+}
+
+/** El admi vigilador anota en el objetivo elegido. */
+export async function crearNovedadEnObjetivo(token, cuentaId, texto) {
+  const id = String(cuentaId || "").trim();
+  if (!token || !id) return null;
+  return pedir("/api/novedades/objetivo", {
+    method: "POST",
+    token,
+    body: { cuentaId: id, texto: String(texto || "").trim() },
+  });
+}
+
+/** Libro de novedades del objetivo elegido, solo lectura. */
+export async function novedadesDelObjetivo(token, cuentaId) {
+  const id = String(cuentaId || "").trim();
+  if (!token || !id) return null;
+  return pedir(`/api/novedades?cuentaId=${encodeURIComponent(id)}`, { method: "GET", token });
 }
 
 /** Libro de novedades del turno del vigilador. */

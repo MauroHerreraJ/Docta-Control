@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Alert, AppState, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import FondoPantalla, { siguienteFondo } from "./FondoPantalla";
 import { useMarco, useMedida } from "../util/medida";
 import { flushRondaQueue } from "../util/rondaQueue";
 import {
   accesosDelTurno,
+  alertasDeLaEmpresa,
   nombreDe,
+  novedadesDelObjetivo,
   novedadesDelTurno,
+  objetivosDeLaEmpresa,
   perfilDelVigilador,
   rondasDelTurno,
   tareasDeHoy,
@@ -15,6 +19,9 @@ import {
   enviarPanico,
   turnoActual,
 } from "../util/sesion";
+
+const OCULTAS_ADMI = new Set(["Rondas", "Accesos", "Novedades"]);
+const CLAVE_OBJETIVO = "@docta5_objetivo_admi";
 
 const TARJETAS = [
   {
@@ -50,6 +57,33 @@ const TARJETAS = [
     icono: "doc",
   },
 ];
+
+const TARJETA_GENERAR = {
+  titulo: "Generar Novedades",
+  fondo: "rgba(139, 108, 247, 0.45)",
+  borde: "#B8A0FA",
+  iconoFondo: "#7048E8",
+  badge: "#5428C4",
+  icono: "doc",
+};
+
+const TARJETA_LEER = {
+  titulo: "Leer Novedades",
+  fondo: "rgba(14, 165, 164, 0.45)",
+  borde: "#7EDDD6",
+  iconoFondo: "#0F766E",
+  badge: "#115E59",
+  icono: "doc",
+};
+
+const TARJETA_ALERTAS = {
+  titulo: "Alertas",
+  fondo: "rgba(226, 75, 75, 0.45)",
+  borde: "#F0A0A0",
+  iconoFondo: "#D64545",
+  badge: "#9E2424",
+  icono: "alerta",
+};
 
 function Icono({ nombre, color }) {
   if (nombre === "escudo") return <IconoEscudo color={color} />;
@@ -208,6 +242,7 @@ function IconoTrabajo({ nombre, color }) {
   if (nombre === "pin") return <Ionicons name="location-outline" size={26} color={color} />;
   if (nombre === "puerta") return <Ionicons name="enter-outline" size={26} color={color} />;
   if (nombre === "doc") return <Ionicons name="document-text-outline" size={26} color={color} />;
+  if (nombre === "alerta") return <Ionicons name="warning-outline" size={26} color={color} />;
   return <Icono nombre={nombre} color={color} />;
 }
 
@@ -313,16 +348,29 @@ export default function Principal({
   onAbrirAsignaciones,
   onAbrirAccesos,
   onAbrirNovedades,
+  onAbrirLeerNovedades,
+  onAbrirGenerarNovedades,
   onAbrirCalendario,
+  onAbrirAlertas,
+  objetivoElegido,
+  onElegirObjetivo,
 }) {
   const { m } = useMedida();
   const documento = String(usuario?.documento || "").trim();
+  const admiVigilador = String(usuario?.role || "").trim().toLowerCase() === "admi_vigilador";
+  const tarjetas = admiVigilador
+    ? [...TARJETAS.filter((item) => !OCULTAS_ADMI.has(item.titulo)), TARJETA_GENERAR, TARJETA_LEER, TARJETA_ALERTAS]
+    : TARJETAS;
   const [enviandoAlerta, setEnviandoAlerta] = useState(false);
+  const [objetivos, setObjetivos] = useState([]);
+  const [eligiendo, setEligiendo] = useState(false);
   const [foto, setFoto] = useState("");
   const [rondasActivas, setRondasActivas] = useState(null);
   const [tareasCount, setTareasCount] = useState(null);
   const [accesosHoy, setAccesosHoy] = useState(null);
   const [novedadesCount, setNovedadesCount] = useState(null);
+  const [leerCount, setLeerCount] = useState(null);
+  const [alertasCount, setAlertasCount] = useState(null);
   const [turno, setTurno] = useState(null);
   const [turnoListo, setTurnoListo] = useState(false);
 
@@ -331,28 +379,49 @@ export default function Principal({
     if (!token) return undefined;
     let vivo = true;
     const cargar = () => {
-      flushRondaQueue()
-        .catch(() => {})
-        .then(() => rondasDelTurno(token))
-        .then((data) => {
-          if (!vivo || !data) return;
-          setRondasActivas((data.rondas || []).length);
-        })
-        .catch(() => {});
-      tareasDeHoy(token)
-        .then((data) => {
-          if (!vivo || !data) return;
-          const pendientes = Array.isArray(data.pendientes) ? data.pendientes.length : 0;
-          const enCurso = Array.isArray(data.activos) ? data.activos.length : 0;
-          setTareasCount(pendientes + enCurso);
-        })
-        .catch(() => {});
-      accesosDelTurno(token)
-        .then((data) => {
-          if (!vivo || !data) return;
-          setAccesosHoy(Number(data.hoy) || 0);
-        })
-        .catch(() => {});
+      if (admiVigilador) {
+        tareasDeHoy(token)
+          .then((data) => {
+            if (!vivo || !data) return;
+            const pendientes = Array.isArray(data.pendientes) ? data.pendientes.length : 0;
+            const enCurso = Array.isArray(data.activos) ? data.activos.length : 0;
+            setTareasCount(pendientes + enCurso);
+          })
+          .catch(() => {});
+      }
+      if (!admiVigilador) {
+        flushRondaQueue()
+          .catch(() => {})
+          .then(() => rondasDelTurno(token))
+          .then((data) => {
+            if (!vivo || !data) return;
+            setRondasActivas((data.rondas || []).length);
+          })
+          .catch(() => {});
+        tareasDeHoy(token)
+          .then((data) => {
+            if (!vivo || !data) return;
+            const pendientes = Array.isArray(data.pendientes) ? data.pendientes.length : 0;
+            const enCurso = Array.isArray(data.activos) ? data.activos.length : 0;
+            setTareasCount(pendientes + enCurso);
+          })
+          .catch(() => {});
+        accesosDelTurno(token)
+          .then((data) => {
+            if (!vivo || !data) return;
+            setAccesosHoy(Number(data.hoy) || 0);
+          })
+          .catch(() => {});
+      }
+      if (admiVigilador) {
+        alertasDeLaEmpresa(token, usuario?.empresaId)
+          .then((data) => {
+            if (!vivo || !data) return;
+            const nuevas = (data.alertas || []).filter((fila) => fila.estado !== "atendida").length;
+            setAlertasCount(nuevas);
+          })
+          .catch(() => {});
+      }
       novedadesDelTurno(token)
         .then((data) => {
           if (!vivo || !data) return;
@@ -388,7 +457,51 @@ export default function Principal({
       clearInterval(timer);
       estado.remove();
     };
-  }, [usuario?.token]);
+  }, [usuario?.token, admiVigilador]);
+
+  useEffect(() => {
+    if (!admiVigilador || !usuario?.token) return undefined;
+    let vivo = true;
+    AsyncStorage.getItem(CLAVE_OBJETIVO)
+      .then((raw) => {
+        if (!vivo || !raw || objetivoElegido?.id) return;
+        const guardado = JSON.parse(raw);
+        if (guardado?.id) onElegirObjetivo?.(guardado);
+      })
+      .catch(() => {});
+    objetivosDeLaEmpresa(usuario.token, usuario.empresaId)
+      .then((lista) => {
+        if (vivo) setObjetivos(lista);
+      })
+      .catch(() => {});
+    if (objetivoElegido?.id) {
+      novedadesDelObjetivo(usuario.token, objetivoElegido.id)
+        .then((data) => {
+          if (!vivo || !data) return;
+          const grupos = Array.isArray(data.grupos) ? data.grupos : [];
+          const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+          const total = grupos.reduce((suma, grupo) => {
+            const delDia = (grupo.novedades || []).filter((novedad) => {
+              const fecha = new Date(novedad.at);
+              if (Number.isNaN(fecha.getTime())) return false;
+              return fecha.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }) === hoy;
+            });
+            return suma + delDia.length;
+          }, 0);
+          setLeerCount(total);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      vivo = false;
+    };
+  }, [admiVigilador, usuario?.token, usuario?.empresaId, objetivoElegido?.id, onElegirObjetivo]);
+
+  const elegirObjetivo = (objetivo) => {
+    setEligiendo(false);
+    onElegirObjetivo?.(objetivo);
+    AsyncStorage.setItem(CLAVE_OBJETIVO, JSON.stringify(objetivo)).catch(() => {});
+  };
 
   const cuentaDe = (item) => {
     if (item.titulo === "Rondas") {
@@ -407,6 +520,14 @@ export default function Principal({
       const n = novedadesCount;
       return { numero: n == null ? "…" : String(n), etiqueta: "sin leer" };
     }
+    if (item.titulo === "Leer Novedades") {
+      const n = leerCount;
+      return { numero: n == null ? "…" : String(n), etiqueta: n === 1 ? "novedad" : "novedades" };
+    }
+    if (item.titulo === "Alertas") {
+      const n = alertasCount;
+      return { numero: n == null ? "…" : String(n), etiqueta: n === 1 ? "nueva" : "nuevas" };
+    }
     return { numero: "0", etiqueta: "" };
   };
 
@@ -417,6 +538,25 @@ export default function Principal({
     if (titulo === "Asignaciones") return onAbrirAsignaciones;
     if (titulo === "Accesos") return onAbrirAccesos;
     if (titulo === "Novedades") return onAbrirNovedades;
+    if (titulo === "Leer Novedades") {
+      return () => {
+        if (!objetivoElegido?.id) {
+          Alert.alert("Objetivo", "Elegí un objetivo para leer sus novedades.");
+          return;
+        }
+        onAbrirLeerNovedades?.();
+      };
+    }
+    if (titulo === "Generar Novedades") {
+      return () => {
+        if (!objetivoElegido?.id) {
+          Alert.alert("Objetivo", "Elegí un objetivo para cargar la novedad.");
+          return;
+        }
+        onAbrirGenerarNovedades?.();
+      };
+    }
+    if (titulo === "Alertas") return onAbrirAlertas;
     return null;
   };
   const ficha = turno ? textoTurno(turno) : null;
@@ -474,24 +614,41 @@ export default function Principal({
             <Ionicons name="location" size={22} color="#FFFFFF" />
           </View>
           <View style={styles.objetivoTexto}>
-            <Text style={styles.objetivoNombre} numberOfLines={1}>
-              {ficha ? ficha.nombre : sinTurno ? "Sin turno asignado" : "…"}
-            </Text>
-            <View style={styles.horaFila}>
-              <View style={styles.relojMini}>
-                <Icono nombre="reloj" color="#8B93A7" />
-              </View>
-              <Text style={styles.objetivoHora}>
-                {ficha ? ficha.horario : sinTurno ? "Sin horario" : "…"}
-              </Text>
-            </View>
+            {admiVigilador ? (
+              <Pressable onPress={() => setEligiendo(true)} hitSlop={6} style={styles.selector}>
+                <Text style={styles.objetivoNombre} numberOfLines={1}>
+                  {objetivoElegido?.nombre || "Elegí un objetivo"}
+                </Text>
+                <Text style={styles.selectorFlecha}>▾</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Text style={styles.objetivoNombre} numberOfLines={1}>
+                  {ficha ? ficha.nombre : sinTurno ? "Sin turno asignado" : "…"}
+                </Text>
+                <View style={styles.horaFila}>
+                  <View style={styles.relojMini}>
+                    <Icono nombre="reloj" color="#8B93A7" />
+                  </View>
+                  <Text style={styles.objetivoHora}>
+                    {ficha ? ficha.horario : sinTurno ? "Sin horario" : "…"}
+                  </Text>
+                </View>
+              </>
+            )}
           </View>
           <View style={styles.programado}>
             <Text style={styles.programadoTexto}>
-              {ficha ? ficha.estado : sinTurno ? "SIN TURNO" : ""}
+              {ficha ? ficha.estado : admiVigilador ? "" : sinTurno ? "SIN TURNO" : ""}
             </Text>
             <Pressable
-              onPress={onAbrirCalendario}
+              onPress={() => {
+                if (admiVigilador && !objetivoElegido?.id) {
+                  Alert.alert("Objetivo", "Elegí un objetivo para ver su calendario.");
+                  return;
+                }
+                onAbrirCalendario?.();
+              }}
               hitSlop={6}
               style={({ pressed }) => [styles.verCalendario, pressed && styles.verCalendarioOn]}
             >
@@ -509,7 +666,7 @@ export default function Principal({
         </View>
         <View style={styles.botonera}>
         <View style={styles.grilla}>
-          {TARJETAS.map((item) => {
+          {tarjetas.map((item) => {
             const cuenta = cuentaDe(item);
             const cuerpo = item.ancha ? (
               <View style={styles.tarjetaTope}>
@@ -581,7 +738,8 @@ export default function Principal({
             setEnviandoAlerta(true);
             enviarAlertaObjetivo(token)
               .then((res) => {
-                onAbrirNovedades?.(res?.alerta?._id || "");
+                if (admiVigilador) onAbrirGenerarNovedades?.();
+                else onAbrirNovedades?.(res?.alerta?._id || "");
               })
               .catch((error) => {
                 Alert.alert("No se envió", error?.message || "No se pudo enviar la alerta.");
@@ -617,7 +775,8 @@ export default function Principal({
             setEnviandoAlerta(true);
             enviarPanico(token)
               .then((res) => {
-                onAbrirNovedades?.(res?.alerta?._id || "");
+                if (admiVigilador) onAbrirGenerarNovedades?.();
+                else onAbrirNovedades?.(res?.alerta?._id || "");
               })
               .catch((error) => {
                 Alert.alert("No se envió", error?.message || "No se pudo enviar el pánico.");
@@ -647,6 +806,33 @@ export default function Principal({
         </View>
         <View style={styles.hueco} />
       </ScrollView>
+      <Modal visible={eligiendo} transparent animationType="fade" onRequestClose={() => setEligiendo(false)}>
+        <Pressable style={styles.selectorFondo} onPress={() => setEligiendo(false)}>
+          <Pressable style={styles.selectorHoja} onPress={() => {}}>
+            <Text style={styles.selectorTitulo}>Objetivo</Text>
+            <ScrollView style={styles.selectorLista}>
+              {objetivos.length === 0 ? (
+                <Text style={styles.selectorVacio}>No hay objetivos en esta empresa.</Text>
+              ) : (
+                objetivos.map((objetivo) => {
+                  const activo = objetivo.id === objetivoElegido?.id;
+                  return (
+                    <Pressable
+                      key={objetivo.id}
+                      onPress={() => elegirObjetivo(objetivo)}
+                      style={[styles.selectorItem, activo && styles.selectorItemOn]}
+                    >
+                      <Text style={[styles.selectorNombre, activo && styles.selectorNombreOn]} numberOfLines={2}>
+                        {objetivo.nombre}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </FondoPantalla>
   );
 }
@@ -793,6 +979,44 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "800",
   },
+  selector: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  selectorFlecha: {
+    color: "#3B82F6",
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  selectorFondo: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  selectorHoja: {
+    maxHeight: "70%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 16,
+  },
+  selectorTitulo: {
+    color: "#1A2B3C",
+    fontSize: 16,
+    fontWeight: "800",
+    marginBottom: 10,
+  },
+  selectorLista: { flexGrow: 0 },
+  selectorVacio: { color: "#64748B", fontSize: 14, paddingVertical: 12 },
+  selectorItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  selectorItemOn: { backgroundColor: "#DBEAFE" },
+  selectorNombre: { color: "#1A2B3C", fontSize: 15, fontWeight: "600" },
+  selectorNombreOn: { color: "#1D4ED8", fontWeight: "800" },
   objetivoHora: {
     marginTop: 2,
     color: "#8B93A7",

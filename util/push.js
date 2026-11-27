@@ -190,6 +190,27 @@ export function avisoEstaAbierto() {
   return Boolean(aviso.abierto);
 }
 
+/** El push deja la app atrás un instante (heads-up / full-screen). No es una salida. */
+let graciaAlertaHasta = 0;
+
+export function marcarAlertaRecibida() {
+  graciaAlertaHasta = Date.now() + 45000;
+}
+
+export function alertaRecienRecibida() {
+  return Date.now() < graciaAlertaHasta;
+}
+
+/** Solo el panel con "Cerrar" manda esto; el resto no debe cortar el login. */
+function esCierreForzado(tipo) {
+  return String(tipo || "").trim() === "cerrar-app";
+}
+
+function graciaPorPush(tipo) {
+  if (esCierreForzado(tipo)) return;
+  marcarAlertaRecibida();
+}
+
 /**
  * Tras detectar una caída: crea el evento en el servidor (si hay turno)
  * y abre el mismo cartel de confirmación.
@@ -285,6 +306,7 @@ function avisarServerRecibido(datos) {
 
 /** Nivel 1: el cartel queda hasta Acá estoy (o tope de seguridad). */
 function abrirCartel(datos, _cuando, publicarBandeja = true) {
+  graciaPorPush(datos.tipo);
   if (!tipoVisible(datos.tipo)) return;
   if (yaResuelto(datos)) return;
   const hasta = AVISO_HASTA_ACK
@@ -395,6 +417,7 @@ function datosDeUrl(url) {
 function abrirPorEnlace(url) {
   const datos = datosDeUrl(url);
   if (!datos || !tipoVisible(datos.tipo)) return;
+  graciaPorPush(datos.tipo);
   // En Android la bandeja ya la publicó el servicio nativo.
   abrirCartel(datos, Date.now(), Platform.OS !== "android");
 }
@@ -403,6 +426,7 @@ Linking.getInitialURL().then(abrirPorEnlace).catch(() => {});
 Linking.addEventListener("url", (evento) => abrirPorEnlace(evento?.url));
 DeviceEventEmitter.addListener("avisoEnPantalla", (evento) => {
   const datos = datosDe(evento);
+  graciaPorPush(datos.tipo);
   if (!tipoVisible(datos.tipo)) return;
   abrirCartel(datos, Date.now(), Platform.OS !== "android");
 });
@@ -443,10 +467,11 @@ function tipoDe(data) {
 
 TaskManager.defineTask(TAREA_PUSH, async ({ data }) => {
   const tipo = tipoDe(data);
-  if (tipo === "cerrar-app") {
+  if (esCierreForzado(tipo)) {
     ordenCerrarApp();
     return;
   }
+  graciaPorPush(tipo);
   if (tipo === "hombre_vivo" || tipo === "aviso-panel") {
     DeviceEventEmitter.emit("avisoEnPantalla", data?.data || data);
     return;
@@ -466,6 +491,7 @@ asegurarTarea();
 Notifications.setNotificationHandler({
   handleNotification: async (avisoNotif) => {
     const datos = datosDe(avisoNotif);
+    graciaPorPush(datos.tipo);
     const visible = tipoVisible(datos.tipo);
     // iPhone en primer plano: abrir Acá estoy al llegar el push.
     if (visible) {
@@ -587,9 +613,14 @@ export async function activarPush(tokenSesion) {
 
 Notifications.addNotificationReceivedListener((avisoRecibido) => {
   const datos = datosDe(avisoRecibido);
+  graciaPorPush(datos.tipo);
   console.log(`[push] recibido foreground/background · tipo=${datos.tipo} · pushId=${datos.pushId || "-"}`);
   avisarServerRecibido(datos);
-  if (datos.tipo === "cerrar-app") {
+  if (datos.tipo === "alerta_objetivo" || datos.tipo === "alerta_panico") {
+    DeviceEventEmitter.emit("alertaEmpresa", datos);
+    return;
+  }
+  if (esCierreForzado(datos.tipo)) {
     ordenCerrarApp();
     return;
   }
@@ -598,9 +629,14 @@ Notifications.addNotificationReceivedListener((avisoRecibido) => {
 
 Notifications.addNotificationResponseReceivedListener((respuesta) => {
   const datos = datosDe(respuesta?.notification);
+  graciaPorPush(datos.tipo);
   console.log(`[push] tocado · tipo=${datos.tipo} · pushId=${datos.pushId || "-"}`);
   avisarServerRecibido(datos);
-  if (datos.tipo === "cerrar-app") {
+  if (datos.tipo === "alerta_objetivo" || datos.tipo === "alerta_panico") {
+    DeviceEventEmitter.emit("alertaEmpresa", datos);
+    return;
+  }
+  if (esCierreForzado(datos.tipo)) {
     ordenCerrarApp();
     return;
   }

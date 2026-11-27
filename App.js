@@ -3,6 +3,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import {
   ActivityIndicator,
   AppState,
+  DeviceEventEmitter,
   Dimensions,
   Keyboard,
   Platform,
@@ -18,8 +19,11 @@ import Configuracion from "./screen/Configuracion";
 import Login from "./screen/Login";
 import Terminos, { terminosYaAceptados } from "./screen/Terminos";
 import Accesos from "./screen/Accesos";
+import AlertasEmpresa from "./screen/AlertasEmpresa";
 import Asignaciones from "./screen/Asignaciones";
 import Calendario from "./screen/Calendario";
+import GenerarNovedades from "./screen/GenerarNovedades";
+import LeerNovedades from "./screen/LeerNovedades";
 import Novedades from "./screen/Novedades";
 import Principal, { MenuInferior } from "./screen/Principal";
 import RondaRecorrido from "./screen/RondaRecorrido";
@@ -29,9 +33,11 @@ import { conexionCerrada, iniciarConexion, pararConexion, suscribirDiagnostico }
 import { salidaPausada } from "./util/pausaApp";
 import { minimizarApp } from "./util/overlay";
 import { iniciarDeteccionCaida, pararDeteccionCaida } from "./util/caida";
-import { activarPush, cerrarAviso, olvidarPush } from "./util/push";
+import { activarPush, alertaRecienRecibida, avisoEstaAbierto, cerrarAviso, olvidarPush } from "./util/push";
 import {
   borrarTodoDelTelefono,
+  alertasDeLaEmpresa,
+  entraEnLaApp,
   restaurarSesion,
   salirVigilador,
   verificarSesion,
@@ -59,6 +65,8 @@ export default function App() {
   const [rondaId, setRondaId] = useState(null);
   const [terminosOk, setTerminosOk] = useState(null);
   const [candado, setCandado] = useState(false);
+  const [avisoAlerta, setAvisoAlerta] = useState(null);
+  const [objetivoAdmi, setObjetivoAdmi] = useState(null);
   const [pidiendoBio, setPidiendoBio] = useState(false);
   const sesionViva = useRef(false);
   const usuarioRef = useRef(null);
@@ -66,6 +74,7 @@ export default function App() {
   const salirEnCurso = useRef(false);
   const pidiendoBioRef = useRef(false);
   const dejoLaApp = useRef(false);
+  const salioEn = useRef(0);
   const marcaSalida = useRef(0);
   const recienConfirmo = useRef(0);
   const confirmarRef = useRef(async () => {});
@@ -99,7 +108,7 @@ export default function App() {
       try {
         const perfil = await verificarSesion(data.token);
         if (!vivo) return;
-        if (String(perfil?.role || "").toLowerCase() !== "vigilador") {
+        if (!entraEnLaApp(perfil?.role)) {
           await salirVigilador(data.token);
           setUsuario(null);
         } else {
@@ -217,6 +226,10 @@ export default function App() {
       const estado = await estadoBiometria();
       if (!usuarioRef.current?.token || salirEnCurso.current) return;
       if (!estado.disponible) {
+        if (avisoEstaAbierto() || alertaRecienRecibida()) {
+          setCandado(false);
+          return;
+        }
         await salirRef.current();
         return;
       }
@@ -238,35 +251,113 @@ export default function App() {
   confirmarRef.current = confirmarAlVolver;
 
   useEffect(() => {
+    const token = usuario?.token;
+    const rol = String(usuario?.role || "").trim().toLowerCase();
+    if (!token || rol !== "admi_vigilador") return undefined;
+    let cancelado = false;
+    let vistos = null;
+    const mirar = async () => {
+      try {
+        const data = await alertasDeLaEmpresa(token, usuario?.empresaId);
+        if (cancelado) return;
+        const lista = Array.isArray(data?.alertas) ? data.alertas : [];
+        const ids = new Set(lista.map((fila) => String(fila._id)));
+        if (!vistos) {
+          vistos = ids;
+          return;
+        }
+        const nuevas = lista.filter((fila) => !vistos.has(String(fila._id)));
+        ids.forEach((id) => vistos.add(id));
+        if (!nuevas.length) return;
+        const primera = nuevas[0];
+        const texto = [primera?.vigilador, primera?.objetivo].filter(Boolean).join(" · ");
+        setAvisoAlerta({
+          id: String(primera?._id || Date.now()),
+          texto: texto || "Llegó una alerta de un objetivo.",
+        });
+      } catch {
+        /* el próximo ciclo vuelve a mirar */
+      }
+    };
+    mirar();
+    const timer = setInterval(mirar, 5000);
+    return () => {
+      cancelado = true;
+      clearInterval(timer);
+    };
+  }, [usuario?.token, usuario?.role, usuario?.empresaId]);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener("alertaEmpresa", (datos) => {
+      const rol = String(usuarioRef.current?.role || "").trim().toLowerCase();
+      if (rol !== "admi_vigilador") return;
+      const texto = String(datos?.message || "").trim() || "Llegó una alerta de un objetivo.";
+      setAvisoAlerta({ id: String(datos?.clientId || datos?.pushId || Date.now()), texto });
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (siguiente) => {
       if (!usuarioRef.current?.token) return;
       if (pidiendoBioRef.current || salirEnCurso.current) return;
       if (salidaPausada() || conexionCerrada()) return;
       if (Date.now() - recienConfirmo.current < 1500) return;
       if (siguiente === "background") {
+        if (avisoEstaAbierto() || alertaRecienRecibida()) return;
         dejoLaApp.current = true;
-        setCandado(true);
+        salioEn.current = Date.now();
         const marca = ++marcaSalida.current;
-        estadoBiometria()
-          .then((estado) => {
-            if (marca !== marcaSalida.current) return;
-            if (!dejoLaApp.current) return;
-            if (AppState.currentState === "active") return;
-            if (!usuarioRef.current?.token || salirEnCurso.current || pidiendoBioRef.current) return;
-            if (salidaPausada() || conexionCerrada()) return;
-            if (!estado.disponible) {
+        setTimeout(() => {
+          if (marca !== marcaSalida.current) return;
+          if (!dejoLaApp.current) return;
+          if (AppState.currentState === "active") return;
+          if (avisoEstaAbierto() || alertaRecienRecibida() || salidaPausada() || conexionCerrada()) return;
+          if (!usuarioRef.current?.token || salirEnCurso.current) return;
+          estadoBiometria()
+            .then((estado) => {
+              if (marca !== marcaSalida.current) return;
+              if (!dejoLaApp.current || AppState.currentState === "active") return;
+              if (alertaRecienRecibida() || avisoEstaAbierto()) return;
+              if (estado.disponible) return;
               dejoLaApp.current = false;
               salirRef.current();
-            }
-          })
-          .catch(() => {});
+            })
+            .catch(() => {});
+        }, 20000);
         return;
       }
       if (siguiente === "active" && dejoLaApp.current) {
-        dejoLaApp.current = false;
-        marcaSalida.current += 1;
-        setCandado(true);
-        confirmarRef.current();
+        const marca = marcaSalida.current;
+        setTimeout(() => {
+          if (marca !== marcaSalida.current) return;
+          if (!dejoLaApp.current) return;
+          dejoLaApp.current = false;
+          marcaSalida.current += 1;
+          if (avisoEstaAbierto() || alertaRecienRecibida()) {
+            setCandado(false);
+            return;
+          }
+          const estuvo = Date.now() - salioEn.current;
+          estadoBiometria()
+            .then((estado) => {
+              if (alertaRecienRecibida() || avisoEstaAbierto()) {
+                setCandado(false);
+                return;
+              }
+              if (!estado.disponible) {
+                if (estuvo < 20000) {
+                  setCandado(false);
+                  return;
+                }
+                salirRef.current();
+                return;
+              }
+              setCandado(true);
+              confirmarRef.current();
+            })
+            .catch(() => {});
+        }, 700);
       }
     });
     return () => sub.remove();
@@ -302,11 +393,39 @@ export default function App() {
               onReiniciar={reiniciar}
             />
           ) : pagina === "calendario" ? (
-            <Calendario token={usuario.token} onVolver={() => setPagina("principal")} />
+            <Calendario
+              token={usuario.token}
+              cuentaId={
+                String(usuario?.role || "").trim().toLowerCase() === "admi_vigilador"
+                  ? objetivoAdmi?.id || ""
+                  : ""
+              }
+              onVolver={() => setPagina("principal")}
+            />
+          ) : pagina === "alertas" ? (
+            <AlertasEmpresa
+              token={usuario.token}
+              empresaId={usuario.empresaId}
+              onVolver={() => setPagina("principal")}
+            />
           ) : pagina === "asignaciones" ? (
             <Asignaciones token={usuario.token} onVolver={() => setPagina("principal")} />
           ) : pagina === "accesos" ? (
             <Accesos token={usuario.token} onVolver={() => setPagina("principal")} />
+          ) : pagina === "generar-novedades" ? (
+            <GenerarNovedades
+              token={usuario.token}
+              cuentaId={objetivoAdmi?.id || ""}
+              objetivo={objetivoAdmi?.nombre || ""}
+              onVolver={() => setPagina("principal")}
+            />
+          ) : pagina === "leer-novedades" ? (
+            <LeerNovedades
+              token={usuario.token}
+              cuentaId={objetivoAdmi?.id || ""}
+              objetivo={objetivoAdmi?.nombre || ""}
+              onVolver={() => setPagina("principal")}
+            />
           ) : pagina === "novedades" ? (
             <Novedades
               token={usuario.token}
@@ -340,7 +459,12 @@ export default function App() {
               }}
               onAbrirAsignaciones={() => setPagina("asignaciones")}
               onAbrirAccesos={() => setPagina("accesos")}
+              objetivoElegido={objetivoAdmi}
+              onElegirObjetivo={setObjetivoAdmi}
               onAbrirCalendario={() => setPagina("calendario")}
+              onAbrirAlertas={() => setPagina("alertas")}
+              onAbrirLeerNovedades={() => setPagina("leer-novedades")}
+              onAbrirGenerarNovedades={() => setPagina("generar-novedades")}
               onAbrirNovedades={(alertaId) => {
                 setAlertaNovedad(String(alertaId || ""));
                 setPagina("novedades");
@@ -359,6 +483,27 @@ export default function App() {
             />
           ) : null}
           <AvisoPush />
+          {avisoAlerta ? (
+            <View style={styles.avisoAlerta}>
+              <Text allowFontScaling={false} style={styles.avisoAlertaTitulo}>
+                Alerta objetivo
+              </Text>
+              <Text allowFontScaling={false} style={styles.avisoAlertaTexto}>
+                {avisoAlerta.texto}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setAvisoAlerta(null);
+                  setPagina("alertas");
+                }}
+                style={styles.avisoAlertaBoton}
+              >
+                <Text allowFontScaling={false} style={styles.avisoAlertaBotonTexto}>
+                  Ver alertas
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
           {candado ? (
             <View style={styles.candado}>
               <View style={styles.candadoTarjeta}>
@@ -389,6 +534,28 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  avisoAlerta: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 24,
+    zIndex: 7000,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+  },
+  avisoAlertaTitulo: { color: "#9E2424", fontSize: 16, fontWeight: "800" },
+  avisoAlertaTexto: { color: "#0F172A", fontSize: 15, fontWeight: "600", marginTop: 6 },
+  avisoAlertaBoton: {
+    marginTop: 12,
+    alignSelf: "flex-start",
+    backgroundColor: "#D64545",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  avisoAlertaBotonTexto: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
   candado: {
     position: "absolute",
     top: 0,
